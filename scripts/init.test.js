@@ -108,6 +108,30 @@ check('drop: template-guard.yml 삭제', dropHas('.github/workflows/template-gua
   } finally { fsA.rmSync(t, { recursive: true, force: true }); fsA.rmSync(o, { recursive: true, force: true }); }
 }
 
+// --- [WO-29a-12] init --adopt <repo> --plan plan.json [--apply]: 계획 파일이 있으면 적용 경로 — 기본 dry-run(쓰기 0) · --apply 로만 쓴다 · 계획 없음·깨진 JSON 은 exit 2 ---
+{
+  const fsA = require('fs'), osA = require('os'), pathA = require('path');
+  const { execFileSync } = require('child_process');
+  const { main } = require('./init');
+  const t = fsA.mkdtempSync(pathA.join(osA.tmpdir(), 'init-adopt-apply-'));
+  const hush = fn => { const c = console.log, e = console.error; const out = []; console.log = (...a) => out.push(a.join(' ')); console.error = (...a) => out.push(a.join(' ')); try { return { code: fn(), out: out.join('\n') }; } finally { console.log = c; console.error = e; } };
+  const git = (...a) => execFileSync('git', a, { cwd: t, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+    fsA.mkdirSync(pathA.join(t, 'docs/meetings'), { recursive: true });
+    fsA.writeFileSync(pathA.join(t, 'docs/meetings/2026-02-02.md'), '# Meeting\n## Agenda\n');
+    git('add', '-A'); git('commit', '-q', '-m', 'init');
+    const planPath = pathA.join(t, '..', `plan-${pathA.basename(t)}.json`);
+    hush(() => main(['--adopt', t, '--out', planPath]));
+    check('--plan 없는 경로 → exit 2', hush(() => main(['--adopt', t, '--plan', pathA.join(t, 'nope.json')])).code === 2);
+    const r = hush(() => main(['--adopt', t, '--plan', planPath]));
+    check('--plan: dry-run exit 0 · 쓰기 0', r.code === 0 && git('status', '--porcelain') === '' && !fsA.existsSync(pathA.join(t, '.union-stack')));
+    const r2 = hush(() => main(['--adopt', t, '--plan', planPath, '--apply']));
+    check('--plan --apply: 적용(MTG 생김 · 앵커)', r2.code === 0 && fsA.readdirSync(pathA.join(t, '.union-stack/plan/meetings')).some(f => /^MTG-01_/.test(f)) && fsA.existsSync(pathA.join(t, '.union-stack/template-sync.json')));
+    fsA.rmSync(planPath, { force: true });
+  } finally { fsA.rmSync(t, { recursive: true, force: true }); }
+}
+
 // --- [WO-29a-3] init 이 새 프로젝트에 쓰는 리셋 템플릿의 상류 ID 는 up: 접두(상류 PRO 는 새 프로젝트에 없다) ---
 {
   const { resetTemplate } = require('./init');

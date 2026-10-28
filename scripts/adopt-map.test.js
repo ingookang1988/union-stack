@@ -68,7 +68,7 @@ const ided = assignIds(rows);
 const byFrom = f => ided.find(r => r.from === f);
 check('도메인별 연속 ID · 경로 정렬 순', byFrom('docs/meetings/a.md').proposedId === 'MTG-01' && byFrom('docs/meetings/b.md').proposedId === 'MTG-02' && byFrom('docs/requirements/payments.md').proposedId === 'PLAN-01');
 check('to 파일명은 ZFS 유효', ided.filter(r => r.proposedId).every(r => isValidName(path.posix.basename(r.to))));
-check('ID 없는 자리(IDENTITY)는 proposedId null · to = 그 자리', byFrom('README.md').proposedId === null && byFrom('README.md').to === '.union-stack/project/IDENTITY*.md');
+check('ID 없는 자리(IDENTITY)는 proposedId null · to = 그 자리', byFrom('README.md').proposedId === null && byFrom('README.md').to === '.union-stack/project/IDENTITY.md' && byFrom('README.md').kind === 'file');
 check('low 행은 to 없음(매핑 안 함)', byFrom('misc/random.md').to === null);
 check('결정적(같은 입력 → 같은 출력)', JSON.stringify(assignIds(rows)) === JSON.stringify(ided));
 // OSS 실측: 날짜 파일명의 날짜가 사라졌다(meetings/2015-05-27.md → MTG-01_27) — 선행 숫자는 뒤에 단어가 있을 때만(ADR 서수) 뗀다

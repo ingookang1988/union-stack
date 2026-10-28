@@ -134,7 +134,15 @@ function listFiles(dir, root, out) {
  */
 function adoptMain(argv, get) {
   const target = get('--adopt');
-  if (!target || target.startsWith('--')) { console.error('사용법: node scripts/init.js --adopt <기존 프로젝트 경로> [--out plan.json]'); return 2; }
+  if (!target || target.startsWith('--')) { console.error('사용법: node scripts/init.js --adopt <기존 프로젝트 경로> [--out plan.json] | --plan plan.json [--apply]'); return 2; }
+  // --plan: 사람이 고친 매핑안의 적용([PRO-29] ③(b), [WO-29a-12]) — 기본 dry-run, --apply 로만 쓴다. 대상 레포의 사람이 그 레포 안에서 실행한다.
+  const planFile = get('--plan');
+  if (planFile && !planFile.startsWith('--')) {
+    let j;
+    try { j = JSON.parse(fs.readFileSync(path.resolve(planFile), 'utf8')); } catch (e) { console.error(`init --adopt --plan: 계획 파일을 읽을 수 없다(${planFile}) — ${e.message}`); return 2; }
+    if (!j || !Array.isArray(j.rows)) { console.error(`init --adopt --plan: rows 배열이 없다(${planFile}) — init --adopt <repo> --out 의 JSON 이어야 한다`); return 2; }
+    return require('./adopt-apply').apply(path.resolve(target), j, { upstreamRoot: path.resolve(__dirname, '..'), write: argv.includes('--apply') }).code;
+  }
   let p;
   try { p = require('./adopt-map').plan(path.resolve(target)); } catch (e) { console.error(`init --adopt: ${e.message}`); return 2; }
   console.log(`# union-stack 이식 매핑안(dry-run) — 문서 ${p.rows.length} · high ${p.summary.high} · medium ${p.summary.medium} · low ${p.summary.low}${p.summary.invalidNames ? ` · ⚠ ZFS 무효 이름 ${p.summary.invalidNames}` : ''}\n`);
@@ -143,7 +151,7 @@ function adoptMain(argv, get) {
   console.log(`\n  adapter.json 초안: sections ${Object.keys(a.sections).length}절 · statusMap ${Object.keys(a.statusMap).length}값${a.unmappedStatus.length ? ` (모르는 status: ${a.unmappedStatus.join(', ')})` : ''} · localOwned ${a.localOwned.length}`);
   const out = get('--out');
   if (out && !out.startsWith('--')) { fs.writeFileSync(path.resolve(out), JSON.stringify(p, null, 2) + '\n'); console.log(`  → ${out}`); }
-  console.log('\n안을 고친 뒤 적용(③(b) — 미구현). low 행은 사람이 자리를 정한다. 확신도 임계는 잠정값([PRO-29] §7-4).');
+  console.log(`\n안을 고친 뒤(medium 행은 "approved": true · to/proposedId 수정 가능) 대상 레포의 사람이 그 레포에서 적용: node scripts/init.js --adopt <repo> --plan ${out && !out.startsWith('--') ? out : 'plan.json'} [--apply]. low 행은 사람이 자리를 정한다. 확신도 임계는 잠정값([PRO-29] §7-4).`);
   return 0;
 }
 

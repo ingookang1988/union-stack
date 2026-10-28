@@ -118,11 +118,13 @@ function assignIds(rows) {
   return [...rows].sort((a, b) => a.from.localeCompare(b.from)).map(row => {
     const rule = RULES.find(r => r.home === row.home);
     if (!rule || row.confidence === 'low') return { ...row, proposedId: null, to: null };
-    if (rule.kind === 'file') return { ...row, proposedId: null, to: rule.home };
-    if (rule.kind === 'dir') return { ...row, proposedId: null, to: `${rule.dir}/${path.posix.basename(row.from)}` };
+    // kind 는 적용기(③(b))가 읽는다 — id 는 git mv · dir 은 원래 이름으로 git mv · file 은 옮기지 않고 링크 목록([WO-29a-12]).
+    // file 자리의 글롭(IDENTITY*.md)은 실제 파일 하나로 — 적용기가 그 파일에 링크 목록을 쓴다(OSS 실측: README → `IDENTITY*.md` 가 그대로 경로로 나갔다).
+    if (rule.kind === 'file') return { ...row, kind: 'file', proposedId: null, to: rule.home.replace('*', '') };
+    if (rule.kind === 'dir') return { ...row, kind: 'dir', proposedId: null, to: `${rule.dir}/${path.posix.basename(row.from)}` };
     counters[rule.domain] = (counters[rule.domain] || 0) + 1;
     const id = `${rule.domain}-${String(counters[rule.domain]).padStart(2, '0')}`;
-    return { ...row, proposedId: id, to: `${rule.dir}/${id}_${slugOf(row.from)}.md` };
+    return { ...row, kind: 'id', proposedId: id, to: `${rule.dir}/${id}_${slugOf(row.from)}.md` };
   });
 }
 

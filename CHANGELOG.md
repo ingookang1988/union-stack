@@ -12,6 +12,18 @@ design, see [`DESIGN_RATIONALE.md`](./DESIGN_RATIONALE.md). Entries marked **⚠
 action in already-adopted projects.
 
 ## [Unreleased]
+- **PRO-29 ③(b) — `init --adopt <repo> --plan plan.json [--apply]`: apply a human-edited migration map.** Run by the target
+  repo's own maintainer, inside that repo; the plan is the JSON from `--out`. Default is a dry-run (zero writes); `--apply` refuses a
+  dirty git tree. Rows applied: `high`, plus `medium` rows marked `"approved": true`; `low` and `to: null` rows are only listed;
+  edited `to`/`proposedId` values are used after a ZFS re-check (invalid → that row is rejected, as is a glob left in `to`).
+  `id`/`dir` rows are renamed and staged in one `git add` (history survives `git log --follow`; per-row `git mv` took ~1 s each on
+  Windows — 6 min for 402 rows, now 9 s); `file` rows (ledger, HISTORY, IDENTITY, HANDOFF) are not moved — the target file gets a
+  list of source paths for a human to merge by hand. The run also delivers the sync-category files (same list as the kit and
+  `template-update`, upstream-only excluded, existing differing files left alone and listed as `localOwned` candidates), lays the
+  `.union-stack/` skeleton (`_GUIDE`s), writes an `adapter.json` draft with `private: true` (a real-content repo flips the leakage gate's
+  meaning), seeds the sync anchor and runs `zfs-linter` + `work-close --table --write` once. Re-running is idempotent. Measured on a
+  fresh nodejs/TSC clone: 402 rows moved, ZFS lint and publication lint clean, `health` all gates green. Plan rows now carry `kind`.
+  New shipped file: `scripts/adopt-apply.js`. No migration for existing adopters.
 - **MIGRATION.md mapping table: governance gets a home; roadmap includes strategy.** New row: governance / charter / policies /
   code of conduct / working-group structure → `.union-stack/architecture/ARCH-*`, as process norms (the same plane as the ZFS naming
   norm). The roadmap row now also covers strategy and strategic initiatives. Both came from running `init --adopt` on a public
