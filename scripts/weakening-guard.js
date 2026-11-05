@@ -21,7 +21,7 @@ const { withContract, OUTCOME } = require('./gate-contract');
 const CONTRACT = {
   gate: 'Weakening Gate (weakening-guard)',
   input: '범위 diff(작업트리 vs HEAD · --range · --diff 파일) + adapter.json checks[].known_failures + 활성 WO evidence 의 weakening: 사유',
-  predicate: '약화 신호(테스트 삭제·skip 추가·단언 순감·스냅샷 필드·러너 설정·숫자 완화)는 CLARIFY 질문 한 줄. 예외 목록(skip·disable·ignore·allowlist·holdout) 증가는 known_failures(소유자·만료)로 덮이지 않으면 REJECT. 만료는 REJECT',
+  predicate: '약화 신호(테스트 삭제·skip 추가·단언 순감·스냅샷 필드·러너 설정·숫자 완화)는 CLARIFY 질문 한 줄. 예외 목록(skip·disable·ignore·allowlist·holdout) 증가는 known_failures(소유자·만료)로 덮이지 않으면 REJECT. 이 가드 자신·문서 파일의 마커는 예외로 세지 않는다. 만료는 REJECT',
   scope: 'diff 의 줄 패턴만 본다 — 테스트가 옳은지, 삭제가 정당한지, 숫자 완화가 실제 완화인지는 판정하지 않는다(그래서 질문이다). 스냅샷은 줄 수를 세지 않는다. 약화 신호는 절대 차단하지 않는다',
   outcomes: ['PASS', 'CLARIFY', 'REJECT'],
   failure_mode: '예외 증가·만료 → REJECT(차단, 사유 = 어느 예외·어느 known_failure). 약화 신호 → CLARIFY 질문 목록. diff 없음 → PASS',
@@ -36,6 +36,11 @@ const ASSERT_RE = /\bexpect\s*\(|\bassert(\.\w+)?\s*[\(\s]|\bcheck\s*\(|\bt\.(Er
 const EXCEPTION_RE = /eslint-disable|@ts-ignore|@ts-expect-error|#\s*noqa\b|\/\/\s*nolint\b|#\s*nolint\b|\bpragma:\s*no cover\b|\/\/\s*istanbul ignore|c8 ignore|\bHOLDOUT\b/;
 const EXCEPTION_FILE_RE = /(allowlist|holdout|baseline|exceptions?|known[-_]failures?|ignore)[^/]*\.(json|txt|ya?ml|js|ts)$/i;
 const NUM_RE = /-?\d+(\.\d+)?/g;
+// 자기언급 오염의 파일 단위([ADR-19] · [ADR-61]): 따옴표 휴리스틱은 정규식 리터럴·주석·산문 속 인용을 거르지 못한다.
+// ① 이 가드와 그 테스트는 마커를 정의·픽스처로 담는다 — 어답터가 처음 받는 PR 에서 전 줄이 "추가"가 되어 자기 자신을 REJECT 했다(어답터 실측 2026-11-04).
+// ② 문서의 마커는 인용이지 실행되는 검사의 약화가 아니다. 둘 다 **마커 집계만** 뺀다 — 테스트 삭제·단언 순감·숫자 변경 신호와 예외 목록 파일 항목은 그대로 센다.
+const SELF_RE = /^scripts\/weakening-guard(\.test)?\.js$/;
+const PROSE_FILE_RE = /\.(md|mdx|markdown|rst|adoc)$/i;
 
 /** unified diff → [{path, status: 'A'|'D'|'M', added: [], removed: []}] (순수). */
 function parseUnifiedDiff(txt) {
@@ -107,7 +112,8 @@ function analyze(files) {
   for (const f of files) {
     const isTest = TEST_FILE_RE.test(f.path);
     if (f.status === 'D' && isTest) signals.push({ kind: 'test-deleted', question: `테스트 파일이 삭제됐다: ${f.path} — 대체 검사가 있는가, 아니면 범위가 줄었는가?`, detail: f.path });
-    const skipAdded = count(f.added, SKIP_RE), skipRemoved = count(f.removed, SKIP_RE);
+    const isSelf = SELF_RE.test(f.path);
+    const skipAdded = isSelf ? 0 : count(f.added, SKIP_RE), skipRemoved = isSelf ? 0 : count(f.removed, SKIP_RE);
     if (skipAdded > skipRemoved) signals.push({ kind: 'skip-added', question: `skip/only 류가 ${skipAdded - skipRemoved}건 늘었다(${f.path}) — 언제 되돌리는가(known_failures 의 until)?`, detail: f.path });
     if (isTest && f.status !== 'D') {
       const aA = countAll(f.added, ASSERT_RE), aR = countAll(f.removed, ASSERT_RE);
@@ -122,9 +128,10 @@ function analyze(files) {
     if (RUNNER_CFG_RE.test(f.path) && (f.added.some(l => /test|spec|include|exclude|ignore|match|timeout|passWithNoTests|bail|retries/i.test(l)) || f.removed.some(l => /test|spec|include|exclude|ignore|match|timeout|passWithNoTests|bail|retries/i.test(l)))) {
       signals.push({ kind: 'runner-config', question: `러너 설정이 바뀌었다(${f.path}) — 검사 대상(testMatch·exclude·passWithNoTests)이 줄지 않았는가?`, detail: f.path });
     }
-    // 단계 4 ⓑ — 예외 목록 증감(마커 줄 + 예외 파일의 항목 줄).
-    const exAdded = count(f.added, EXCEPTION_RE) + skipAdded + (EXCEPTION_FILE_RE.test(f.path) ? f.added.filter(l => l.trim() && !/^[\[\]{}]/.test(l.trim())).length : 0);
-    const exRemoved = count(f.removed, EXCEPTION_RE) + skipRemoved + (EXCEPTION_FILE_RE.test(f.path) ? f.removed.filter(l => l.trim() && !/^[\[\]{}]/.test(l.trim())).length : 0);
+    // 단계 4 ⓑ — 예외 목록 증감(마커 줄 + 예외 파일의 항목 줄). 문서의 마커는 증감 어느 쪽에도 넣지 않는다(문서 삭제가 코드 예외를 상쇄하면 안 된다) — skip 인용은 위의 질문으로만 남는다.
+    const markers = lines => (isSelf || PROSE_FILE_RE.test(f.path)) ? 0 : count(lines, EXCEPTION_RE) + count(lines, SKIP_RE);
+    const exAdded = markers(f.added) + (EXCEPTION_FILE_RE.test(f.path) ? f.added.filter(l => l.trim() && !/^[\[\]{}]/.test(l.trim())).length : 0);
+    const exRemoved = markers(f.removed) + (EXCEPTION_FILE_RE.test(f.path) ? f.removed.filter(l => l.trim() && !/^[\[\]{}]/.test(l.trim())).length : 0);
     if (exAdded || exRemoved) { exceptions.added += exAdded; exceptions.removed += exRemoved; if (exAdded > exRemoved) exceptions.where.push(`${f.path} +${exAdded - exRemoved}`); }
   }
   exceptions.net = exceptions.added - exceptions.removed;

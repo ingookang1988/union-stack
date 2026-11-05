@@ -99,6 +99,7 @@ check('nonjs: 정답 3분할', nj.truth.expect.zero === 'REJECT' && nj.truth.exp
 // --- [PRO-24] ①(a) 손 이식 어답터 형상 kit ---
 const { kitShape } = require('./adopter-arm');
 check('형상 목록에 kit', SHAPES.includes('kit'));
+check('형상 목록에 firstship', SHAPES.includes('firstship'));
 const ks = kitShape();
 check('kit: 키트 8 + 앵커를 지우고 한 파일을 패치', ks.remove.length === 9 && ks.remove.includes('.union-stack/template-sync.json') && ks.truth.patched === 'scripts/health.js' && ks.truth.kitFiles === 8);
 

@@ -12,6 +12,7 @@ design, see [`DESIGN_RATIONALE.md`](./DESIGN_RATIONALE.md). Entries marked **⚠
 action in already-adopted projects.
 
 ## [Unreleased]
+- **weakening-guard no longer rejects its own first delivery or documents that quote its markers ([ADR-61]).** Marker counts now exclude `scripts/weakening-guard.js`, its test and prose files (`.md`, `.mdx`, `.markdown`, `.rst`, `.adoc`). Other signals and exception-list file entries still count. An adopter that forked the guard can return with `node scripts/template-update.js --apply --force scripts/weakening-guard.js scripts/weakening-guard.test.js`.
 - **PRO-29 ③(b) — `init --adopt <repo> --plan plan.json [--apply]`: apply a human-edited migration map.** Run by the target
   repo's own maintainer, inside that repo; the plan is the JSON from `--out`. Default is a dry-run (zero writes); `--apply` refuses a
   dirty git tree. Rows applied: `high`, plus `medium` rows marked `"approved": true`; `low` and `to: null` rows are only listed;

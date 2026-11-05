@@ -42,7 +42,7 @@
 //
 // 실행:
 //   node scripts/adopter-arm.js                 # 두 축 전부
-//   node scripts/adopter-arm.js --shape env     # 한 축만 (env|data|legacy|serial|vocab|nonjs|kit)
+//   node scripts/adopter-arm.js --shape env     # 한 축만 (env|data|legacy|serial|vocab|nonjs|kit|firstship)
 //   node scripts/adopter-arm.js --keep <dir>    # 워크스페이스 보존(디버깅)
 //   node scripts/adopter-arm.js --json
 const fs = require('fs');
@@ -514,6 +514,22 @@ function nonjsArm(ws) {
   return bars;
 }
 
+/** 첫 배송 형상([ADR-61]): base 에 가드가 없고, 같은 범위에 가드를 설명하는 문서가 들어온다. */
+function firstshipArm(ws) {
+  const git = args => execFileSync('git', args, { cwd: ws, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const guard = ['scripts/weakening-guard.js', 'scripts/weakening-guard.test.js'];
+  fs.rmSync(path.join(ws, '.git'), { recursive: true, force: true });
+  git(['init', '-q']); git(['config', 'user.email', 'test@example.invalid']); git(['config', 'user.name', 'first-ship-probe']); git(['config', 'core.autocrlf', 'false']);
+  git(['add', '-A']); git(['rm', '-q', '--cached', '--ignore-unmatch', ...guard]); git(['commit', '-qm', 'base without guard']);
+  fs.writeFileSync(path.join(ws, 'guard-note.md'), '# 가드 설명\n\n| 마커 | eslint-disable · @ts-ignore |\n\ntest.skip(a) 를 센다\n');
+  git(['add', '-f', 'guard-note.md', ...guard]); git(['commit', '-qm', 'first ship']);
+  const wg = run(ws, ['scripts/weakening-guard.js', '--range', 'HEAD~1..HEAD', '--json']);
+  let j = null;
+  try { j = JSON.parse(wg.stdout); } catch { /* null */ }
+  return [{ name: '첫 배송 + 가드 설명 문서: 자기언급으로 REJECT 하지 않는다(예외 순증 0)', ok: !crashed(wg) && wg.code !== 1 && !!j && j.analysis.exceptions.net === 0,
+    detail: j ? 'OUT · 파일 FILES · 예외 NET'.replace('OUT', j.outcome).replace('FILES', j.files).replace('NET', j.analysis.exceptions.net) : 'exit ' + wg.code + ' · 측정 실패' }];
+}
+
 /** 손 이식 어답터 형상(순수 계획): 지울 것·패치할 것. */
 function kitShape() {
   const { KIT_FILES, ANCHOR } = require('./union-stack-kit');
@@ -545,8 +561,8 @@ function kitArm(ws) {
   return bars;
 }
 
-const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit'];
-const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm };
+const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit', 'firstship'];
+const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm, firstship: firstshipArm };
 
 function main(argv = process.argv.slice(2)) {
   const si = argv.indexOf('--shape');

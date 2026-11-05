@@ -84,5 +84,25 @@ try {
   check('CLI(--diff): 무관한 diff → exit 0', r3.status === 0);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
+// --- 자기언급 오염의 파일 단위([ADR-61]): 첫 배송(전 줄 추가)과 문서 인용은 예외가 아니다 — 제외는 마커 집계뿐이다 ---
+const fileDiff = (p, head, body) => `diff --git a/${p} b/${p}\n${head}index 0..1\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n${body.join('\n')}\n`;
+const NEW = 'new file mode 100644\n';
+const MARKERS = ['+// 예외 = eslint-disable · @ts-ignore', '+const SKIP_RE = /\\b(it|test)\\.(skip|only)\\b/;', '+const EXCEPTION_RE = /eslint-disable|@ts-ignore/;'];
+{
+  const self = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.js', NEW, MARKERS) + fileDiff('scripts/weakening-guard.test.js', NEW, MARKERS)));
+  check('자기 파일의 마커 정의·픽스처는 예외·신호가 아니다', self.exceptions.net === 0 && self.signals.length === 0);
+  check('같은 내용이 다른 파일이면 센다', analyze(parseUnifiedDiff(fileDiff('scripts/other.js', NEW, MARKERS))).exceptions.net === 2);
+  check('같은 이름이 다른 경로면 센다', analyze(parseUnifiedDiff(fileDiff('src/weakening-guard.js', NEW, MARKERS))).exceptions.net === 2);
+  const del = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.test.js', 'deleted file mode 100644\n', ["-check('a', x);"])));
+  check('가드 테스트 삭제는 여전히 질문이다', del.signals.some(s => s.kind === 'test-deleted'));
+  const dec = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.test.js', '', ['-check(a);', '-check(b);', '+check(a);'])));
+  check('가드 테스트의 단언 순감은 여전히 질문이다', dec.signals.some(s => s.kind === 'assert-decrease'));
+  const doc = analyze(parseUnifiedDiff(fileDiff('docs/guard.md', NEW, ['+| 예 | eslint-disable · @ts-ignore |', '+test.skip(a) 를 센다'])));
+  check('문서의 마커는 예외가 아니고 skip 인용은 질문으로 남는다', doc.exceptions.net === 0 && doc.signals.some(s => s.kind === 'skip-added') && verdict(doc, noKf).outcome === 'CLARIFY');
+  const offset = analyze(parseUnifiedDiff(fileDiff('docs/guard.md', '', ['-// eslint-disable']) + fileDiff('src/a.js', '', ['+// eslint-disable-next-line'])));
+  check('문서의 마커 삭제가 코드 예외 증가를 상쇄하지 않는다', offset.exceptions.net === 1);
+  check('예외 목록 파일은 확장자와 무관하게 센다', analyze(parseUnifiedDiff(fileDiff('ci/allowlist.txt', '', ['+a', '+b']))).exceptions.net === 2);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
