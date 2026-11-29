@@ -2,7 +2,7 @@
 ---
 id: WO-29a-12
 title: 이식기 ③ init --adopt --apply — 사람이 고친 매핑안을 git mv 로 적용 · 평면 골격 · 앵커 시딩 · 린트 1회 — [PRO-29] ③(b)
-status: Verifying
+status: Active
 parent: PRO-29
 evidence: "구현 완료(2026-10-28, 테스트 먼저): adopt-apply(행 선택 · ops · 링크 목록 · 배송 목록 · 적용) + init --adopt --plan [--apply] + plan 행 kind. rcpt:n/a — adopt-apply.test 54 · init.test 39(+3) · adopt-map.test 57 · 스위트 53 중 51(실패 2 = fdt spike·ref, 기존) · 팔 7 형상 충족. OSS 실측 nodejs/TSC 신규 shallow clone(scratchpad): 402 행 적용 · ZFS 린트 통과 · 발행 린트 CLARIFY 0 · 앵커 adopt@6.0.0 · health 게이트 전부 통과(private:true) · git log --follow 원 커밋 도달 · dry-run 쓰기 0 · 더러운 트리 거부 · 재실행 멱등. template-update dry-run 은 샌드박스 네트워크 불가로 '조회 실패' 정상 종료(exit 0) — 온라인 확인은 사람 몫"
 closed_by: [.union-stack/reference/tools/TOOL-06_init.md]
@@ -26,6 +26,7 @@ version: 1.0
 - 범위 밖: MIGRATION "세 경로" 재편(③(d)) · 냉독 완주 · 하위 설치([WO-29a-10]). 카드 [TOOL-06] · CHANGELOG.
 
 ## 증거
+- 2026-11-03 사용자 채팅 승인으로 Verifying 잠금 해제(Active). [PRO-30] B의 후속 경계 구현을 허용한다. 온라인 template-update 확인은 미완료이며 완료/Closed로 간주하지 않는다.
 - 닫을 때 frontmatter `evidence:` 에 값 또는 `none — 이유`(선언 검사가 있으면 `rcpt:<name>@<sha>`). 상위 축 흔적은 `closed_by:`.
 - 테스트(먼저): adopt-apply 신규 54(kind 추론 4 · 행 선택 14 — high/approved medium/low/veto/사람 수정값/ZFS 무효/proposedId 불일치/자리 밖/글롭 잔존/중복 자리 · ops 멱등·충돌 4 · 링크 목록 3 · 배송 목록 5 · 실 git 픽스처 24) · init +3(--plan 없음 exit 2 · dry-run 쓰기 0 · --apply) · adopt-map(file 자리 글롭 → 파일 하나).
 - **OSS 실측 nodejs/TSC**(신규 shallow clone · scratchpad · 상류 쓰기 0): 415 문서 → high 396 · medium 13 · low 6. 사람 역할로 medium 7 승인(거버넌스 ARCH 4 · 전략 PHASE 2 · README→IDENTITY). dry-run 쓰기 0 → `--apply`: rename 402 · 링크 1(IDENTITY.md ← README.md) · 배송 100 · _GUIDE 24 · adapter.json · 앵커 adopt@6.0.0 · zfs-linter 통과 · work-close CLARIFY 0 · health 게이트 전부 통과 · 커밋 뒤 `git log --follow` 가 원 커밋(e1c5dd2) 도달 · 재실행 변경 0.

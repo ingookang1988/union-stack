@@ -49,8 +49,7 @@ version: 2.4
   (예시)이라 그릴 격자가 없다. 후보: PLAN×(FLOW·CON·LSN·WO) 커버리지 · Crystallized 전이 상태.
 
 ## 어답터 확장점 — `--sections <module>` ([ADR-32])
-이 파일은 **sync** 라, 어답터가 자기 관측을 합치는 길이 sync 포크(→ `--apply` 가 되돌림)나 HTML 2장
-(합성 원칙 훼손)뿐이었다. 모듈이 `[{id, title, axis, axisLabel?, render(gathered)}]` 를 export 하면
+구현 스크립트는 **sync**다. 모듈이 `[{id, title, axis, axisLabel?, render(gathered)}]` 를 export 하면
 `render`(수집 데이터 → HTML 조각, 순수)가 그 축에 얹힌다. 새 `axis` id 면 축이 하나 생긴다.
 경계 셋: **카드 껍데기는 호스트가 씌운다**(구조 훼손 불가) · **실패는 그 카드에만**(전체 불사) ·
 **모듈 로드 실패는 침묵 금지**(stderr + exit 1, 대시보드는 나머지로 계속). 예시: MIGRATION.md.

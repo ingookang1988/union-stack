@@ -127,7 +127,7 @@ git clone <this-repo> my-project && cd my-project
 
 # 2. Scaffold — seed identity, strip dummies, reset manifests (preview first, then apply)
 node scripts/init.js --name "My Project"            # dry-run: shows the plan
-node scripts/init.js --name "My Project" --apply    # apply (add --drop-template-bits to also remove template-only assets)
+node scripts/init.js --name "My Project" --source <clean-template-checkout> --apply    # separate clean source; add --drop-template-bits for template-only checks
 
 # 3. Fill the IDENTITY TODOs, define architecture norms in .union-stack/architecture/,
 #    and write your first plan in .union-stack/plan/

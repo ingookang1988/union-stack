@@ -234,6 +234,7 @@ function concernUsage(index) {
 
 // 과거·결정 라우팅(P1-A 결정 트리). find()가 첫 매칭을 반환하므로 *더 구체적인* 분기가 앞선다.
 const ROUTES = [
+  { keys: ['confirmed-collaboration', 'confirmed collaboration', '확인된 협업 선호'], destination: '.union-stack/profile/human/user_<key>.local.md', tier: 'Private (Wiki)', note: '사용자 확인 범위의 공통 협업 선호만. 결정 원본은 원래 프로젝트; projectId+문서 ID로 연결([PRO-30c]).' },
   { keys: ['ephemeral', 'session', 'progress', 'handoff', 'relay'], destination: '.union-stack/sprint/HANDOFF.md', tier: 'Wiki (volatile)', note: '다음 세션이 이어받을 휘발성 진행' },
   // 환경·머신·크로스레포 사실은 lessons *앞*에 둔다 — 둘 다 "failure/repeat"를 포함하므로 순서가 경계다([ADR-11]).
   { keys: ['environment', 'machine', 'tooling-quirk', 'toolquirk', 'cross-repo', 'crossrepo', 'preference', 'workflow-quirk'], destination: 'agent-platform cross-session memory (예: Claude Code MEMORY.md — 비커밋·사용자 전역)', tier: 'Private (off-plane)', note: '환경/크로스레포 반복 사실·선호 → 사적 메모리. 커밋 평면 아님(누설 방지). 레포 특정이면 lessons로.' },

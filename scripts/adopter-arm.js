@@ -180,7 +180,23 @@ function noJsReachable(html) {
 function envArm(ws) {
   const bars = [];
   const before = (readLedger(ws).match(/^- \[\d{4}-\d{2}-\d{2}\]\[ADR-\d+\]:/gm) || []).length;
-  const init = run(ws, ['scripts/init.js', '--name', 'Adopter Probe', '--slug', 'probe', '--apply', '--drop-template-bits']);
+  // A published snapshot, not the developer's private/untracked files, is the clone baseline.
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-env-source-'));
+  const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  let init;
+  try {
+    const tracked = git(ROOT, ['ls-files', '-z']).split('\0').filter(Boolean);
+    const shipped = require('./ship-manifest').scan(ROOT).shipped;
+    const publish = [...new Set([...tracked, ...shipped])].filter(p => fs.existsSync(path.join(ws, p)));
+    // Reuse copyTree; git tracks only the explicit publication set below.
+    copyTree(ws, source, { includeFile: p => publish.includes(p) });
+    for (const r of [source, ws]) {
+      git(r, ['init', '-q']); git(r, ['config', 'user.email', 'test@example.invalid']); git(r, ['config', 'user.name', 'boundary-probe']);
+      git(r, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], publish.join('\0') + '\0');
+      git(r, ['commit', '-qm', 'publication fixture']);
+    }
+    init = run(ws, ['scripts/init.js', '--name', 'Adopter Probe', '--slug', 'probe', '--source', source, '--apply', '--drop-template-bits']);
+  } finally { fs.rmSync(source, { recursive: true, force: true }); }
   bars.push({ name: 'init 적용', ok: init.code === 0, detail: init.code === 0 ? '' : init.stderr.slice(0, 200) });
 
   // 상류 결정 기록이 한 건도 넘어가지 않는가([ADR-36]① — 머리는 리셋되는데 **회전본이 남아**
@@ -190,7 +206,7 @@ function envArm(ws) {
 
   const suite = run(ws, ['--test', 'scripts/*.test.js']);
   const failLine = (suite.stdout.match(/^# fail (\d+)$/m) || [])[1];
-  bars.push({ name: '스위트 실패 0', ok: failLine === '0', detail: `fail ${failLine ?? '?'} (픽스처 부재는 건너뜀이지 실패가 아니다)` });
+  bars.push({ name: '스위트 실패 0', ok: suite.code === 0 && failLine === '0', detail: `fail ${failLine ?? '?'} · ${(suite.stdout + suite.stderr).split('\n').filter(l => /FAIL|not ok|Error:/.test(l)).slice(0, 12).join(' | ')}` });
 
   const health = run(ws, ['scripts/health.js']);
   bars.push({ name: 'health 크래시 0 · exit 0', ok: health.code === 0 && !crashed(health), detail: `exit ${health.code}` });
@@ -576,7 +592,13 @@ function main(argv = process.argv.slice(2)) {
   for (const s of shapes) {
     const ws = keep ? path.join(keep, s) : fs.mkdtempSync(path.join(os.tmpdir(), `arm-${s}-`));
     fs.mkdirSync(ws, { recursive: true });
-    const files = copyTree(ROOT, ws);
+    let includeFile;
+    if (s === 'env') {
+      const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
+      const published = new Set([...tracked, ...require('./ship-manifest').scan(ROOT).shipped]);
+      includeFile = p => published.has(p);
+    }
+    const files = copyTree(ROOT, ws, { includeFile });
     const bars = ARMS[s] ? ARMS[s](ws) : [{ name: `알 수 없는 형상 '${s}'`, ok: false, detail: `${SHAPES.join('|')}|all` }];
     results.push({ shape: s, workspace: keep ? ws : null, files, bars });
     if (!keep) fs.rmSync(ws, { recursive: true, force: true });

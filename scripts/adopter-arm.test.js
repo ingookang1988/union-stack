@@ -101,7 +101,7 @@ const { kitShape } = require('./adopter-arm');
 check('형상 목록에 kit', SHAPES.includes('kit'));
 check('형상 목록에 firstship', SHAPES.includes('firstship'));
 const ks = kitShape();
-check('kit: 키트 8 + 앵커를 지우고 한 파일을 패치', ks.remove.length === 9 && ks.remove.includes('.union-stack/template-sync.json') && ks.truth.patched === 'scripts/health.js' && ks.truth.kitFiles === 8);
+check('kit: 현재 키트와 앵커를 지우고 한 파일을 패치', ks.remove.length === require('./union-stack-kit').KIT_FILES.length + 1 && ks.remove.includes('.union-stack/template-sync.json') && ks.truth.patched === 'scripts/health.js' && ks.truth.kitFiles === require('./union-stack-kit').KIT_FILES.length);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

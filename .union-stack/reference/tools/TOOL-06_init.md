@@ -17,12 +17,13 @@ version: 1.0
 - 클론 직후 **정확히 1회**. 미리보기 확인 후 `--apply`.
 
 ## 언제 쓰지 않나
-- 이미 init된 레포 재실행 — HISTORY·원장이 리셋된다(Fail-close로 막히며, 정말 필요할 때만 `--force`).
+- 이미 init된 레포 재실행 — 변경 없이 종료한다. `--force`도 HISTORY·원장 초기화를 허용하지 않는다.
+- 상류 원본 자신 또는 더러운 대상/원본 — 적용하지 않는다. 별도의 깨끗한 템플릿 체크아웃을 `--source`로 지정한다.
 
 ## 호출
 ```bash
 node scripts/init.js --name "My Project"          # dry-run
 node scripts/init.js --adopt <기존 레포> [--out plan.json]  # 이식 매핑안(dry-run, 대상 쓰기 0) — 경로·헤딩만 → 자리·ZFS ID·확신도 + adapter.json 초안([PRO-29] ③(a))
 node scripts/init.js --adopt <기존 레포> --plan plan.json [--apply]  # 사람이 고친 안의 적용 — **대상 레포의 사람이 그 레포에서** 실행. 기본 dry-run · 깨끗한 트리만 · high + approved:true 행만 · id/dir 행은 rename 스테이징(이력 보존) · file 행은 링크 목록 · 배송·골격·adapter.json(private:true)·앵커·린트 1회 · 재실행 멱등([PRO-29] ③(b), [WO-29a-12])
-node scripts/init.js --name "My Project" --apply  # 적용 (+ --drop-template-bits: 템플릿 비트 + 상류 전용 스크립트·그 카드 삭제, tools-index 재생성 — [WO-29a-9])
+node scripts/init.js --name "My Project" --source <clean-template-checkout> --apply  # 출처·정합 대조 후 상류 실기록 제외·골격 생성·AGENTS 투영. --drop-template-bits는 템플릿 전용 검사도 제거([WO-30b-1]).
 ```

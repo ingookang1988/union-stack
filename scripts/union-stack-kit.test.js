@@ -29,7 +29,7 @@ check('anchor: 추정 지점 sha 는 3-way 가 "clean" 으로 읽는다', requir
 check('unknown: 로컬이 다른 파일(zfs-linter)만 — 위조 정합 없음', JSON.stringify(p.unknown) === '["scripts/zfs-linter.js"]' && !('scripts/zfs-linter.js' in p.anchor));
 check('missing: 배송 대상인데 없는 비키트 파일(new.js)', JSON.stringify(p.missing) === '["scripts/new.js"]');
 check('guess 없이도 동작(health 는 unknown 이 된다)', planKit({ local, upstream: up, guess: null, shipped }).unknown.includes('scripts/health.js'));
-check('KIT_FILES 8 · template-update 폐포', KIT_FILES.length === 8 && KIT_FILES.includes('scripts/init.js') && KIT_FILES.includes(MANIFEST));
+check('KIT_FILES 9 · 배포 정책 포함 폐포', KIT_FILES.length === 9 && KIT_FILES.includes('scripts/init.js') && KIT_FILES.includes(MANIFEST));
 
 // --- 오프라인 실행: 손 이식 어답터 흉내(상류 사본에서 키트 파일·앵커 삭제, 한 파일은 로컬 개조) ---
 const ROOT = path.resolve(__dirname, '..');
@@ -48,18 +48,19 @@ try {
   let j = null;
   try { j = JSON.parse(dry.stdout); } catch { /* null */ }
   check('dry-run: exit 0 · 계획만 · 쓰기 0', dry.status === 0 && !!j && j.applied === false && snap() === before);
-  check('dry-run: 키트 7 가져올 계획 · fs_walk 유지 · health unknown', !!j && j.plan.fetch.length === 7 && j.plan.keep.includes('scripts/fs_walk.js') && j.plan.unknown.includes('scripts/health.js'));
+  check('dry-run: 키트에서 fs_walk 제외 나머지 가져올 계획 · fs_walk 유지 · health unknown', !!j && j.plan.fetch.length === KIT_FILES.length - 1 && j.plan.keep.includes('scripts/fs_walk.js') && j.plan.unknown.includes('scripts/health.js'));
   const ap = run(['--apply', '--json']);
   let a = null;
   try { a = JSON.parse(ap.stdout); } catch { /* null */ }
-  check('apply: 키트 8 파일 실존 · 앵커 생성', ap.status === 0 && !!a && a.applied && KIT_FILES.every(f => fs.existsSync(path.join(tmp, f))) && fs.existsSync(path.join(tmp, ANCHOR)));
+  check('apply: 키트 9 파일 실존 · 앵커 생성', ap.status === 0 && !!a && a.applied && KIT_FILES.every(f => fs.existsSync(path.join(tmp, f))) && fs.existsSync(path.join(tmp, ANCHOR)));
+  check('키트만으로 실제 updater 로드 가능', spawnSync(process.execPath, ['-e', "require('./scripts/template-update')"], {cwd:tmp,encoding:'utf8'}).status === 0);
   const anchor = JSON.parse(fs.readFileSync(path.join(tmp, ANCHOR), 'utf8'));
   check('앵커: 추정 표기 + 동일·가져온 파일만(health 제외)', anchor.ref === 'clone@6.0.0(추정)' && 'scripts/fs_walk.js' in anchor.blobs && 'scripts/template-update.js' in anchor.blobs && !('scripts/health.js' in anchor.blobs));
   check('health 로컬 패치는 그대로(키트는 있는 파일을 안 건드린다)', fs.readFileSync(path.join(tmp, 'scripts/health.js'), 'utf8').includes('// 로컬 패치'));
   const again = run(['--apply', '--json']);
   check('재실행: 앵커가 있으면 그대로 둔다', again.status === 0 && JSON.parse(again.stdout).anchorExists === true);
   // 키트가 심은 앵커를 template-update 의 3-way 가 그대로 읽는다: fs_walk clean · health unknown
-  const lf = tu.localTemplateFiles(tmp, { manifest: null, localOwned: [] });
+  const lf = tu.localTemplateFiles(tmp);
   const g = tu.classifySyncTargets(['scripts/fs_walk.js', 'scripts/health.js'], lf, tu.readAnchor(tmp));
   check('template-update 3-way: 동일 파일 clean · 패치 파일 unknown(보호)', g.clean.includes('scripts/fs_walk.js') && g.unknown.includes('scripts/health.js'));
   const noPlane = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-noplane-'));

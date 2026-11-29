@@ -42,12 +42,11 @@ Before doing any work, follow the rules below. They are **mandatory and determin
 ## 🚦 Session bootstrap (read in this exact order)
 
 1. `.union-stack/project/` — what this project is. Holds three time axes: `IDENTITY` (present), `roadmap/` (future direction), `HISTORY.md` (past turning points — read this to avoid regressing into abandoned directions).
-2. `.union-stack/profile/` — **who** is involved. Read the active user profile (and your own agent profile) and adapt speech level (존댓말), 호칭, tone, and verbosity before any work. Cascade: user > team > org for preferences; `org.policy.*` guardrails win. Real profiles are `*.local.md` (gitignored); see `profile/_GUIDE.md`.
+2. `.union-stack/profile/` — **who** is involved. Read the active user profile (and your own agent profile) and adapt speech level (존댓말), 호칭, tone, and verbosity before any work. Cascade: user > team > org for preferences; `org.policy.*` guardrails win. Real profiles are `*.local.md` (gitignored); see `profile/_GUIDE.md`. 공통 Profile은 비공개 active.local.json의 명시적 user 연결로 읽는다. 확인된 현재 범위만 적용하고, 후보·철회·근거 미확인은 제외한다. 접근 실패는 밝히되 무관한 작업은 계속한다. 상세 절차는 profile 가이드를 따른다.
 3. `.union-stack/sprint/HANDOFF.md` — where the previous session stopped and what to pick up.
 4. Take the changed-location IDs from HANDOFF and run **Upward Fetching** (below) to restore context.
 
-When the session **ends**, update `.union-stack/sprint/HANDOFF.md` with the 5 required parts:
-summary · changed-location IDs · next task (single entry point) · open issues/cautions · verification status.
+자연어 세션 명령: “컨텍스트 파악”은 bootstrap·부모 맥락 조회, “현황 브리핑”은 상태·증거·미결 보고다. “세션 종료”는 주요 축의 정리안·다음 작업 도출 → 미승인 변경만 승인 → 반영·검증 → HANDOFF 5부(요약·변경 ID·다음 단일 진입점·주의·검증) 최종 갱신으로 연결한다. 기승인 범위는 재확인하지 않는다. 보류 시에도 사실·재개점은 인계한다. 상세는 `.union-stack/sprint/_GUIDE.md`의 세션 명령 절을 따른다.
 
 > **Context budget (smallest high-signal set).** The bootstrap injects `project` + active `profile` + `HANDOFF`; per-task it adds Upward Fetching output. Keep the static bootstrap lean — soft ceilings: project ≤ 2000, profile ≤ 800, handoff ≤ 1500 tokens (total ≤ 4000). If a section exceeds it, do not pad the prompt — apply *extreme compression*: split by ZFS lineage, summarize, or replace prose with bracket-ID links (`[PLAN-01a]`) for on-demand fetch. Self-check: `node scripts/context-budget.js` (also a `context budget` dimension in `scripts/health.js`). This keeps the harness from self-inducing the context-rot it exists to prevent.
 
@@ -56,6 +55,7 @@ summary · changed-location IDs · next task (single entry point) · open issues
 - A failure seen 2–3× **in a lineage (repo/product-specific)** → `reference/lessons/LSN-*`
 - A recurring **environment/machine/cross-repo** fact or preference → the agent platform's private cross-session
   memory (Claude Code: `MEMORY.md`), NOT a committed `LSN-*` ([ADR-11] — leakage + injection-economics boundary)
+- 사용자 확인을 받은 공통 협업 선호 → 비공개 Profile 정본. 결정 원본은 원래 프로젝트에 남기고 프로젝트 키+ID로 연결한다. 일반 환경 기억은 기존 플랫폼 사적 기억 경계를 유지한다.
 - A proposed harness-rule change → `proposals/PRO-*`
 - A tactical decision (ADR, task/ZFS-scoped) → `archive_ledger.md` (append-only)
 - A strategic turning point (pivot, dependency adopt/drop) → `project/HISTORY.md` (fact + reason)
@@ -182,4 +182,5 @@ this file only pins the deterministic core. The detail lives in the structure.
 - **[TOOL-34]** ship-manifest (배송 화이트리스트 — @ship 태그에서 생성) — 어답터에 가는 스크립트를 **상류가 열거**한다([PRO-24] ①(c) · §9 ①). 수기 목록이 아니라 정의 지점 태그(`// @ship upstream-only` · `// @ship optional`)에서 (`scripts/ship-manifest.js`)
 - **[TOOL-35]** union-stack-kit (손 이식 어답터의 사후 입장권 — 의존 0 단일 파일) — `template-update` 도 정합 앵커도 없는 어답터(손으로 이식한 레포)에 **갱신 통로**를 연다([PRO-24] ①(a) · §9 ①). 의존 0 단일 파일을 한 줄로 받아 실행하면 (`scripts/union-stack-kit.js`)
 - **[TOOL-36]** scaffold (WO 뼈대 생성기 — 다음 번호 제안 + parent 실존 확인 + 필수 3절) — 새 WO 를 **한 줄로** 찍는다([PRO-28] ④). 직전 WO 복사 + 손 수정이 변종 헤딩(한 의미에 3~5 표기)·중복 ID·빈 status 의 발생원이었다(회신 2곳 · 센서스 3회차) — (`scripts/scaffold.js`)
+- **[TOOL-37]** profile-resolve (비공개 공통 Profile 참조·범위 해석) — 명시적 활성 user의 공통 정본과 프로젝트 예외를 읽고 확인 상태·범위·근거 접근·주입 예산을 검사한다([PRO-30c]). 읽기 전용이며 개인 값·캐시를 생성하지 않는다. (`scripts/profile-resolve.js`)
 <!-- tools-index:end -->

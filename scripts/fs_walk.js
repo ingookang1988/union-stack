@@ -43,6 +43,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules']);
 function copyTree(src, dest, opts = {}) {
   let n = 0;
   walkFiles(src, '', rel => {
+    if (opts.includeFile && !opts.includeFile(rel)) return;
     const to = path.join(dest, rel);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(path.join(src, rel), to);

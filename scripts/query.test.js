@@ -119,7 +119,7 @@ check('route pivot→HISTORY', whereToRecord('pivot').match.destination, '.union
 check('route lesson→lessons', whereToRecord('a repeated bug').match.destination, '.union-stack/reference/lessons/LSN-*');
 check('route adr→ledger', whereToRecord('tactical decision').match.destination, '.union-stack/archive_ledger.md');
 check('route unknown→null', whereToRecord('zzz').match, null);
-check('route all has 6', whereToRecord('x').all.length, 6);
+check('route all has 7 (confirmed collaboration added)', whereToRecord('x').all.length, 7);
 // 환경/크로스레포 사실은 사적 메모리로(lessons 아님) — 순서가 경계([ADR-11])
 check('route env→private memory', /memory/i.test(whereToRecord('a machine-specific tooling-quirk').match.destination), true);
 check('route env not lessons', /lessons/.test(whereToRecord('cross-repo environment quirk').match.destination), false);

@@ -25,9 +25,10 @@ scenario-rubric · token-accounting · hook-replay · check-prereqs · adopter-a
 ## 언제 쓰지 않나
 - **어답터 로컬 파일 선언** — 그건 `adapter.json localOwned`(글롭)다. 매니페스트는 상류 몫.
 - **동작 보증** — 태그와 목록만 본다. 배송된 스크립트가 어답터에서 도는지는 어답터 팔 env 형상([TOOL-26])이 본다.
-- **init 의 삭제 목록** — `init --drop-template-bits` 는 아직 TEMPLATE_BITS 만 지운다(상류 전용 스크립트 삭제는 별건).
+- **문서·골격의 도입 정책** — [CON-30a]와 distribution-policy가 소유한다. init은 출처 확인 후 상류 전용 스크립트·카드를 제외하고, `--drop-template-bits`는 템플릿 전용 검사도 제거한다([WO-30b-1]).
 
 ## 호출
+- TOOL 카드의 impl 매핑도 정의 지점에서 생성해 toolImpl로 전달한다. 상류 전용 도구의 카드가 하류 review 대상으로 잘못 분류되는 것을 막는다([WO-30b-2]).
 ```bash
 node scripts/ship-manifest.js            # 드리프트 검사: 0 / 3(비차단)
 node scripts/ship-manifest.js --write    # scripts/ship-manifest.json 재생성
