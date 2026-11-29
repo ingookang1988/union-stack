@@ -33,5 +33,6 @@ version: 1.0
 node scripts/weakening-guard.js                  # 작업트리 vs HEAD: 0 / 3(질문) / 1(예외 증가·만료)
 node scripts/weakening-guard.js --range A..B     # CI 범위
 node scripts/weakening-guard.js --diff d.diff    # unified diff 파일
+node scripts/weakening-guard.js --root <dir>     # 그 레포를 잰다 — diff 와 활성 WO 의 사유를 그 평면에서 읽는다
 node scripts/weakening-guard.js --json           # 기계 판독 (--contract 로 계약 출력)
 ```
