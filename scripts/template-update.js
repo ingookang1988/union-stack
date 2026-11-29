@@ -35,6 +35,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 const { walkFiles } = require('./fs_walk');
 const { OUTCOME } = require('./gate-contract');
 const { TEMPLATE_BITS } = require('./init');
@@ -302,7 +303,7 @@ function writeAnchor(root, ref, upstreamMap, writtenPaths) {
  * `init.js` 가 호출한다(네트워크 없이 성립하는 유일한 앵커 지점). 이게 없으면 첫 `--apply` 에서
  * 전 파일이 `unknown` 이 되어 아무것도 갱신되지 않는다 — 신규 어답터에게 그건 부당한 마찰이다.
  */
-function seedAnchor(root, ref = 'clone', sourceRoot = null) {
+function seedAnchor(root, ref = 'clone', sourceRoot = null, { source = null } = {}) {
   const ctx = localCtx(root), files = localTemplateFiles(root, ctx), blobs = {};
   for (const [p, shas] of Object.entries(files)) {
     if (classifyPath(p, ctx) !== 'sync') continue;
@@ -312,7 +313,41 @@ function seedAnchor(root, ref = 'clone', sourceRoot = null) {
     }
     blobs[p] = shas;
   }
-  writeAnchorRaw(root, ref, blobs);
+  // 출처([PRO-33] ②): 시딩은 "지금 로컬 == 그 상류"라는 단언이므로 **어느 상류인지**를 함께 적는다.
+  // 출처 디렉터리를 모르는 시딩(사람의 --seed)은 미상으로 적는다 — 커밋을 추정해 지어내지 않는다([ADR-23]).
+  const d = source || (sourceRoot ? describeSource(sourceRoot) : { commit: null, dirty: null });
+  writeAnchorRaw(root, ref, blobs, sourceRecord({ commit: d.commit, dirty: d.dirty, describe: ref, date: new Date().toISOString().slice(0, 10) }));
+}
+
+// --- 출처 기록([PRO-33] ②) ---
+// 앵커는 종전에 라벨(`adopt@6.0.0`)과 blob 만 담아, 어답터가 **어느 상류 커밋에서** 왔는지 아무도 몰랐다.
+// 그래서 미커밋 작업본에서 이식된 어답터에게 갱신 도구가 더 옛 main 을 "업데이트"로 제안했다(어답터 보고 2026-11-29).
+
+/** 출처 레코드(순수) — 커밋은 40자 hex 일 때만(브랜치 이름·짧은 sha 를 커밋으로 적지 않는다). */
+function sourceRecord({ commit = null, dirty = null, describe = null, date = null } = {}) {
+  const c = typeof commit === 'string' && /^[0-9a-f]{40}$/i.test(commit.trim()) ? commit.trim().toLowerCase() : null;
+  return { commit: c, dirty: dirty === true ? true : dirty === false ? false : null, describe: describe || null, recordedAt: date || null };
+}
+
+/**
+ * 출처 디렉터리의 git 상태(얇은 IO) → { commit, dirty }. git 이 아니면 둘 다 null(미상 — 판정하지 않는다).
+ * dirty = **추적 파일**의 미커밋 변경. 미추적 파일은 세지 않는다: 그것이 배송에 섞였는지는 배송 목록을 아는 쪽(adopt)이 따로 본다.
+ */
+function describeSource(sourceRoot) {
+  const git = (...a) => execFileSync('git', a, { cwd: sourceRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
+  try {
+    // 출처가 그 저장소의 **루트**일 때만 믿는다 — 임시 디렉터리가 우연히 상위 저장소 안에 있으면 그 저장소의 HEAD 를 읽게 된다.
+    if (fs.realpathSync(git('rev-parse', '--show-toplevel').trim()).toLowerCase() !== fs.realpathSync(sourceRoot).toLowerCase()) return { commit: null, dirty: null };
+    const commit = git('rev-parse', 'HEAD').trim();
+    const dirty = git('status', '--porcelain', '--untracked-files=no').trim().length > 0;
+    return { commit, dirty };
+  } catch { return { commit: null, dirty: null }; }
+}
+
+/** 앵커의 출처(얇은 IO) — 없거나(옛 앵커) 객체가 아니면 null = 출처 미상. 도구가 죽지 않는다. */
+function readSource(root) {
+  const s = readSyncFile(root).source;
+  return s && typeof s === 'object' && !Array.isArray(s) ? sourceRecord({ commit: s.commit, dirty: s.dirty, describe: s.describe, date: s.recordedAt }) : null;
 }
 
 function readSyncFile(root) {
@@ -325,10 +360,12 @@ function writeSyncFile(root, obj) {
   fs.writeFileSync(abs, JSON.stringify(obj, null, 2) + '\n');
 }
 
-function writeAnchorRaw(root, ref, blobs) {
+function writeAnchorRaw(root, ref, blobs, source = undefined) {
   // 확인 캐시(lastCheck)·본 review(reviewSeen)는 앵커와 같은 파일의 별도 키다 — 앵커를 다시 써도 지우지 않는다.
-  const { upstream: _u, ref: _r, blobs: _b, ...rest } = readSyncFile(root);
-  writeSyncFile(root, { upstream: UPSTREAM, ref, blobs, ...rest });
+  // 출처(source, [PRO-33] ②)도 같다: 호출자가 새 출처를 주지 않으면 기존 값을 보존한다(update 의 재기록이 출처를 지우지 않게).
+  const { upstream: _u, ref: _r, blobs: _b, source: prevSource, ...rest } = readSyncFile(root);
+  const src = source === undefined ? prevSource : source;
+  writeSyncFile(root, { upstream: UPSTREAM, ref, blobs, ...(src ? { source: src } : {}), ...rest });
 }
 
 // --- 확인 캐시 · 제안문([PRO-29] ①(a)(b), [WO-29a-1]) ---
@@ -619,6 +656,6 @@ async function main(argv = process.argv.slice(2)) {
   return OUTCOME.CLARIFY;
 }
 
-module.exports = { classifyPath, matchGlob, ownedConflicts, localCtx, forceTargets, parseChangelogVersion, cmpVersions, gitBlobSha, gitBlobShas, buildPlan, classifySyncTargets, staleDeps, syncedPaths, holdTargets, readAnchor, writeAnchor, seedAnchor, checkSummary, reviewSeenFrom, readReviewSeen, writeReviewSeen, readLastCheck, writeLastCheck, isFresh, changelogSince, renderProposal, CHECK_TTL_MS, localTemplateFiles, migrationActions, UPSTREAM, ANCHOR_PATH, SHIP_MANIFEST };
+module.exports = { classifyPath, matchGlob, ownedConflicts, localCtx, forceTargets, parseChangelogVersion, cmpVersions, gitBlobSha, gitBlobShas, buildPlan, classifySyncTargets, staleDeps, syncedPaths, holdTargets, readAnchor, writeAnchor, seedAnchor, sourceRecord, describeSource, readSource, checkSummary, reviewSeenFrom, readReviewSeen, writeReviewSeen, readLastCheck, writeLastCheck, isFresh, changelogSince, renderProposal, CHECK_TTL_MS, localTemplateFiles, migrationActions, UPSTREAM, ANCHOR_PATH, SHIP_MANIFEST };
 
 if (require.main === module) main().then(c => process.exit(c), e => { console.error(e); process.exit(OUTCOME.REJECT); });

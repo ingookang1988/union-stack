@@ -27,3 +27,4 @@ node scripts/init.js --adopt <기존 레포> [--out plan.json]  # 이식 매핑�
 node scripts/init.js --adopt <기존 레포> --plan plan.json [--apply]  # 사람이 고친 안의 적용 — **대상 레포의 사람이 그 레포에서** 실행. 기본 dry-run · 깨끗한 트리만 · high + approved:true 행만 · id/dir 행은 rename 스테이징(이력 보존) · file 행은 링크 목록 · 배송·골격·adapter.json(private:true)·앵커·린트 1회 · 재실행 멱등([PRO-29] ③(b), [WO-29a-12])
 node scripts/init.js --name "My Project" --source <clean-template-checkout> --apply  # 출처·정합 대조 후 상류 실기록 제외·골격 생성·AGENTS 투영. --drop-template-bits는 템플릿 전용 검사도 제거([WO-30b-1]).
 ```
+- `--adopt … --apply` 는 **출처(이 상류 체크아웃)**도 본다([PRO-33] ①): 배송될 파일에 미커밋 변경·미추적 신규가 있으면 거부한다(dry-run 은 경고). 의도한 것이면 `--allow-dirty-source` — 앵커에 `dirty: true` 로 남는다. 앵커는 출처 커밋을 기록한다(`source`).

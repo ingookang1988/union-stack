@@ -320,5 +320,56 @@ check('제안문: 버전별 15건 상한 + 외 N건', (() => { const p = renderP
 }
 check('제안문: 최신이면 한 줄', renderProposal({ localVer: '6.2.0', upstreamVer: '6.2.0', changelog: CLP, plan: { ...planU, changedSync: [], newSync: [], changedReview: [] }, guard: { safe: [], modified: [], unknown: [] }, held: [], migrations: [] }).trim().split('\n').length, 1);
 
+// --- [PRO-33] ② 앵커의 출처 기록 — "어느 상류에서 왔는지"를 남긴다. 옛 앵커(필드 없음)는 출처 미상으로 읽는다 ---
+{
+  const { sourceRecord, describeSource, readSource, writeAnchor: wA } = require('./template-update');
+  const { execFileSync: ex } = require('child_process');
+  const SHA = 'ABCDEF0123456789abcdef0123456789ABCDEF01';
+  check('sourceRecord: 커밋은 소문자 40자로 · 날짜 포함', sourceRecord({ commit: SHA, dirty: false, describe: 'adopt@6.0.0', date: '2026-11-29' }),
+    { commit: SHA.toLowerCase(), dirty: false, describe: 'adopt@6.0.0', recordedAt: '2026-11-29' });
+  check('sourceRecord: 커밋 꼴이 아니면 null(브랜치 이름을 커밋으로 적지 않는다)', sourceRecord({ commit: 'main', dirty: null, describe: 'manual', date: '2026-11-29' }),
+    { commit: null, dirty: null, describe: 'manual', recordedAt: '2026-11-29' });
+
+  const g = (cwd, ...a) => ex('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-src-'));
+  const dst = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-dst-'));
+  const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-plain-'));
+  try {
+    fs.mkdirSync(path.join(src, 'scripts'));
+    fs.writeFileSync(path.join(src, 'scripts/health.js'), 'v1\n');
+    g(src, 'init', '-q'); g(src, 'config', 'user.email', 't@example.invalid'); g(src, 'config', 'user.name', 't');
+    g(src, 'add', '-A'); g(src, 'commit', '-qm', 'init');
+    const head = g(src, 'rev-parse', 'HEAD').trim();
+    check('describeSource: 깨끗한 git 출처 → 커밋 · dirty false', describeSource(src), { commit: head, dirty: false });
+    fs.writeFileSync(path.join(src, 'untracked.txt'), 'x');
+    check('describeSource: 미추적 파일만으로는 dirty 가 아니다', describeSource(src), { commit: head, dirty: false });
+    fs.writeFileSync(path.join(src, 'scripts/health.js'), 'v2 — 미커밋\n');
+    check('describeSource: 추적 파일의 미커밋 변경 → dirty true', describeSource(src), { commit: head, dirty: true });
+    check('describeSource: git 이 아닌 출처 → 둘 다 null(미상)', describeSource(plain), { commit: null, dirty: null });
+    g(src, 'checkout', '-q', '--', 'scripts/health.js');
+
+    // 어답터 쪽: 출처에서 시딩하면 그 커밋이 남는다
+    fs.mkdirSync(path.join(dst, 'scripts'), { recursive: true }); fs.mkdirSync(path.join(dst, '.union-stack'), { recursive: true });
+    fs.writeFileSync(path.join(dst, 'scripts/health.js'), 'v1\n');
+    fs.writeFileSync(path.join(dst, 'scripts/ship-manifest.json'), JSON.stringify({ shipped: ['scripts/health.js'] }));
+    check('앵커 없음 → 출처 null', readSource(dst), null);
+    seedAnchor(dst, 'adopt@6.0.0', src);
+    const s1 = readSource(dst);
+    check('seedAnchor(출처 지정): 커밋 · dirty · 라벨 기록', [s1.commit, s1.dirty, s1.describe, /^\d{4}-\d{2}-\d{2}$/.test(s1.recordedAt)], [head, false, 'adopt@6.0.0', true]);
+    check('출처 기록이 기존 앵커 내용을 건드리지 않는다', Object.keys(readAnchor(dst)), ['scripts/health.js']);
+    // update 가 앵커를 다시 써도 출처는 지워지지 않는다(판정은 다음 단계의 몫 — 여기서는 보존만)
+    wA(dst, 'main', { 'scripts/health.js': gitBlobSha('v1\n') }, ['scripts/health.js']);
+    check('앵커 재기록 뒤에도 출처 보존', readSource(dst).commit, head);
+    // 출처를 모르는 시딩(사람의 단언)은 미상으로 적는다 — 추정 커밋을 지어내지 않는다
+    seedAnchor(dst, 'manual');
+    check('seedAnchor(출처 없음): 커밋 null · dirty null · 라벨만', [readSource(dst).commit, readSource(dst).dirty, readSource(dst).describe], [null, null, 'manual']);
+    // 옛 앵커(출처 필드 없음) · 깨진 값
+    fs.writeFileSync(path.join(dst, ANCHOR_PATH), JSON.stringify({ upstream: 'x/y', ref: 'clone@5.0.0', blobs: {} }));
+    check('옛 앵커(필드 없음) → null(출처 미상) · 예외 아님', readSource(dst), null);
+    fs.writeFileSync(path.join(dst, ANCHOR_PATH), JSON.stringify({ ref: 'x', blobs: {}, source: 'oops' }));
+    check('출처 값이 객체가 아니면 null', readSource(dst), null);
+  } finally { for (const d of [src, dst, plain]) fs.rmSync(d, { recursive: true, force: true }); }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
