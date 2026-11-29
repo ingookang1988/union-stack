@@ -42,6 +42,15 @@ check('rw 계수', [rw.phases, rw.active], [2, 3]);
 check('rw 무연결 작업', rw.unanchored, ['WO-10a-1']);
 check('rw 정체 PHASE(종결 자손은 못 살린다)', rw.stale, ['PHASE-02']);
 check('rw 빈 평면', roadmapWiring([]), { phases: 0, active: 0, unanchored: [], stale: [] });
+// [PRO-31] ③ 종결 집합 1벌 — 무력화(Superseded)·기각·보관 문서는 활성이 아니다(종전엔 Closed·Crystallized 만 걸러 활성으로 셌다).
+const rwSup = roadmapWiring([
+  { domain: 'PHASE', id: '03', file: 'PHASE-03.md' },
+  { domain: 'PLAN', id: '03a', status: 'Superseded', file: 'PLAN-03a.md' },
+  { domain: 'WO', id: '03a-1', status: 'Superseded', file: 'WO-03a-1.md' },
+  { domain: 'WO', id: '11a-1', status: 'Archived', file: 'WO-11a-1.md' },
+  { domain: 'PLAN', id: '12a', status: 'Rejected', file: 'PLAN-12a.md' },
+]);
+check('rw 무력화·보관·기각은 활성 아님', [rwSup.active, rwSup.unanchored, rwSup.stale], [0, [], ['PHASE-03']]);
 
 // --- blastRadius ---
 const br = blastRadius('01a', index);
@@ -194,6 +203,26 @@ if (require('./adapter').isTemplateRepo()) {
   check('CLI: upward-fetch WO-27a-2 → exit 0', realUf.status, 0);
   check('CLI: PRO-27 이 frontmatter 부모로 실린다', /\[PRO-27\].*frontmatter/.test(realUf.stdout), true);
 } else console.log('(어답터: 상류 픽스처 CLI 검사 건너뜀)');
+
+// --- [PRO-31] ④ 진입 맥락 경고 — 무력화 문서는 빼지 않고 표시만 붙인다(경고이지 금지가 아니다) ---
+{
+  const { supersededNote } = require('./query');
+  const supIdx = [
+    { domain: 'PLAN', id: '40', status: 'Superseded', supersededBy: 'ADR-70', file: 'PLAN-40.md' },
+    { domain: 'MTG', id: '40a', status: 'Superseded', supersededBy: 'ADR-70', supersededDerived: true, file: 'MTG-40a.md' },
+    { domain: 'PLAN', id: '40a', status: 'Active', file: 'PLAN-40a.md' },
+    { domain: 'ARCH', id: '40', status: 'Superseded', file: 'ARCH-40.md' },
+    { domain: 'LSN', id: '40a', status: 'Superseded', supersededBy: 'PRO-41', file: 'LSN-40a.md' },
+    { domain: 'WO', id: '40a-1', status: 'Draft', file: 'WO-40a-1.md' },
+  ];
+  const uf = upwardFetch('40a-1', supIdx);
+  check('무력화 문서도 맥락에 남는다', uf.context.map(d => `${d.domain}-${d.id}`), ['ARCH-40', 'MTG-40a', 'PLAN-40', 'PLAN-40a']);
+  check('맥락 행에 무력화 표시', uf.context.map(d => [d.superseded, d.supersededBy]), [[true, null], [true, 'ADR-70'], [true, 'ADR-70'], [false, null]]);
+  check('LSN 행에도 표시', uf.lessons.map(d => [d.superseded, d.supersededBy]), [[true, 'PRO-41']]);
+  check('안내 문구: 근거 결정', supersededNote(uf.context[2]).includes('superseded by [ADR-70]'), true);
+  check('안내 문구: 근거 미기입도 드러낸다', /superseded/.test(supersededNote(uf.context[0])) && /미기입/.test(supersededNote(uf.context[0])), true);
+  check('안내 문구: 유효 문서는 빈 문자열', supersededNote(uf.context[3]), '');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

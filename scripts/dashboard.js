@@ -370,7 +370,8 @@ function sprintView(sprint, today) {
 // 진행률을 점수로 승격시키지 않는 이유는 [PRO-11] §4(측도 금지)와 같다.
 
 // PHASE 의 종료 상태 — 이 값들이면 "지나온 단계"로 본다.
-const PHASE_TERMINAL = new Set(['Crystallized', 'Closed', 'Archived', 'Superseded', 'Rejected']);
+// 정본은 adapter.js 한 벌([PRO-31] ③) — 이름은 기존 소비자를 위해 유지한다.
+const { TERMINAL_STATUS: PHASE_TERMINAL } = require('./adapter');
 
 // exit 기준 줄 — 항목이 **키워드로 시작**해야 한다. 본문의 단순 *언급*("…네 워크스트림 전부 exit
 // gate 충족 →")까지 세면 진행률이 산문 밀도를 따라 부풀어 수가 뜻을 잃는다(계수기 오염).

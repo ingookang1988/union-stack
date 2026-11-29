@@ -18,6 +18,8 @@
     "scripts/context-budget.test.js",
     "scripts/dashboard.js",
     "scripts/dashboard.test.js",
+    "scripts/decision-sweep.js",
+    "scripts/decision-sweep.test.js",
     "scripts/distribution-policy.js",
     "scripts/distribution-policy.test.js",
     "scripts/frontmatter-backfill.js",
@@ -160,6 +162,7 @@
     ".union-stack/reference/tools/TOOL-34_ship_manifest.md": "scripts/ship-manifest.js",
     ".union-stack/reference/tools/TOOL-35_union_stack_kit.md": "scripts/union-stack-kit.js",
     ".union-stack/reference/tools/TOOL-36_scaffold.md": "scripts/scaffold.js",
-    ".union-stack/reference/tools/TOOL-37_profile_resolve.md": "scripts/profile-resolve.js"
+    ".union-stack/reference/tools/TOOL-37_profile_resolve.md": "scripts/profile-resolve.js",
+    ".union-stack/reference/tools/TOOL-38_decision_sweep.md": "scripts/decision-sweep.js"
   }
 }

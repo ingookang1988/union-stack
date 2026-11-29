@@ -47,11 +47,23 @@ function upwardFetch(id, index, domain = null) {
   const context = index
     .filter(d => declaredKeys.has(keyOf(d)) || (CONTEXT_DOMAINS.has(d.domain) && ids.has(d.id)))
     .sort((a, b) => a.domain.localeCompare(b.domain) || a.id.localeCompare(b.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic' }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic', ...supersededFields(d) }));
   const lessons = index
     .filter(d => d.domain === 'LSN' && ids.has(d.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, ...supersededFields(d) }));
   return { id, chain, declared: declared.map(keyOf), context, lessons };
+}
+
+// 무력화 문서는 맥락에서 **빼지 않는다**([PRO-31] ④) — 왜 버렸는지가 가장 필요한 순간에 안 보이게 되기 때문이다.
+// 대신 행마다 표시를 실어 보낸다(경고이지 금지가 아니다 — HISTORY 등재 규율 2 와 같은 문법).
+const supersededFields = d => ({ superseded: d.status === 'Superseded', supersededBy: d.supersededBy || null });
+
+/** 무력화 안내 한 줄(순수) — CLI 가 맥락 행 뒤에 붙인다. 유효한 문서는 빈 문자열. 근거 결정이 없으면 그 사실도 드러낸다. */
+function supersededNote(d) {
+  if (!d || !d.superseded) return '';
+  return d.supersededBy
+    ? `  ⚠ superseded by [${d.supersededBy}] — 효력 없음(경위 참고용 · 현행 요구로 구현하지 말 것)`
+    : '  ⚠ superseded — 효력 없음(근거 결정 미기입: frontmatter `superseded_by:` 가 없다)';
 }
 
 /**
@@ -197,7 +209,8 @@ function normEnforcement(index, enforcers = [], planeCites = {}, docs = {}) {
 }
 
 // WO/PLAN 의 종결 상태 — roadmapWiring 이 "활성"을 거를 때 쓴다(frontmatter status 가 정본).
-const TERMINAL = new Set(['Closed', 'Crystallized']);
+// 정본은 adapter.js 한 벌([PRO-31] ③) — 여기서 다시 정의하지 않는다.
+const { TERMINAL_STATUS: TERMINAL } = require('./adapter');
 
 /**
  * 로드맵 배선 관측(순수) — [PRO-19] ②. 판정·점수 없음([PRO-11] §4 측도 금지).
@@ -252,4 +265,4 @@ function whereToRecord(kind) {
   return { kind, match: r ? strip(r) : null, all: ROUTES.map(strip) };
 }
 
-module.exports = { upwardFetch, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, whereToRecord, CONTEXT_DOMAINS, LOCKED, NORM_DOMAINS };
+module.exports = { upwardFetch, supersededNote, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, whereToRecord, CONTEXT_DOMAINS, LOCKED, TERMINAL, NORM_DOMAINS };

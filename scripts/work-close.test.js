@@ -78,6 +78,9 @@ const sibs = [wo, { id: '01a-2', parent: 'PLAN-01a', status: 'Closed' }];
 check('형제 전부 Closed → info', checkClosure(wo, traces, sibs).info.length === 1);
 check('형제 미완이면 info 없음',
   checkClosure(wo, traces, [wo, { id: '01a-2', parent: 'PLAN-01a', status: 'Active' }]).info.length === 0);
+// [PRO-31] ③ 무력화된 형제는 종결이다 — PLAN 전이 후보 판정을 막지 않는다.
+check('형제가 Closed + Superseded → info',
+  checkClosure(wo, traces, [wo, { id: '01a-2', parent: 'PLAN-01a', status: 'Closed' }, { id: '01a-3', parent: 'PLAN-01a', status: 'Superseded' }]).info.length === 1);
 
 // 계보에 PHASE 가 있으면 exit criteria 검토 후보(정보 — 강제 아님, [PRO-19] ②)
 check('계보 PHASE → info', checkClosure(wo, traces, [], [{ id: '01' }]).info.some(i => i.includes('[PHASE-01]')));

@@ -51,6 +51,11 @@ const METHODOLOGY = new Set([
   'CON-30a_distribution_boundary.md',
   'CON-30c_shared_profile.md', 'PRO-30c_profile_contract.md',
   'PRO-30e_session_commands.md',
+  // 결정의 소급 검토 워크플로 제안(2026-11-13): 상류 방법론, 실제 사용자 값·하류 콘텐츠 없음.
+  'PRO-31_retroactive_decision_sweep.md',
+  'WO-31a-1_terminal_status_single_source.md',
+  'WO-31b-1_decision_sweep.md', 'TOOL-38_decision_sweep.md', 'WO-31c-1_superseded_warning.md',
+  'WO-31e-1_sweep_backlog_health.md',
   'TOOL-37_profile_resolve.md',
   'WO-30a-1_distribution_contract.md',
   'WO-30b-1_distribution_policy.md', 'WO-30b-2_delivery_routes.md', 'WO-30b-3_boundary_verification.md',

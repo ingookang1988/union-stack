@@ -183,4 +183,5 @@ this file only pins the deterministic core. The detail lives in the structure.
 - **[TOOL-35]** union-stack-kit (손 이식 어답터의 사후 입장권 — 의존 0 단일 파일) — `template-update` 도 정합 앵커도 없는 어답터(손으로 이식한 레포)에 **갱신 통로**를 연다([PRO-24] ①(a) · §9 ①). 의존 0 단일 파일을 한 줄로 받아 실행하면 (`scripts/union-stack-kit.js`)
 - **[TOOL-36]** scaffold (WO 뼈대 생성기 — 다음 번호 제안 + parent 실존 확인 + 필수 3절) — 새 WO 를 **한 줄로** 찍는다([PRO-28] ④). 직전 WO 복사 + 손 수정이 변종 헤딩(한 의미에 3~5 표기)·중복 ID·빈 status 의 발생원이었다(회신 2곳 · 센서스 3회차) — (`scripts/scaffold.js`)
 - **[TOOL-37]** profile-resolve (비공개 공통 Profile 참조·범위 해석) — 명시적 활성 user의 공통 정본과 프로젝트 예외를 읽고 확인 상태·범위·근거 접근·주입 예산을 검사한다([PRO-30c]). 읽기 전용이며 개인 값·캐시를 생성하지 않는다. (`scripts/profile-resolve.js`)
+- **[TOOL-38]** decision-sweep (주요 결정의 소급 검토 표 — 영향 선언 · 계보 · 계약 · 역참조) — 피봇·아키텍처 결정이 **건드리는 이전 문서**를 표 한 장으로 모은다([PRO-31] ①②). 결정을 기록하는 경로와 문서를 종결하는 수단은 있었지만 둘을 잇는 절차가 없어, 결정 뒤에도 옛 문서가 현행처럼 읽혔다. (`scripts/decision-sweep.js`)
 <!-- tools-index:end -->
