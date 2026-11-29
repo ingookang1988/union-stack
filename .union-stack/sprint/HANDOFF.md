@@ -1,7 +1,7 @@
 <!-- [Wiki] 세션 이어달리기. 세션을 마치는 에이전트가 덮어쓴다. 최신 하나만 유효.
      다음 세션 부트스트랩 시 가장 먼저 읽힘. -->
 ---
-session_id: pro33-closed-2026-11-29
+session_id: wo29a12-closed-2026-11-29
 date: 2026-11-29
 author: agent
 verification: "커밋 트리(ref/·spike 없는 격리 워크트리)에서 전체 스위트 56/56 — [PRO-32] · [WO-29a-13] · [PRO-33] 커밋 시점 각각. 작업 트리에서는 56 중 54(실패 2 = 미커밋 ref/·spike 탓). 네이밍·HISTORY·카드 린터·차단 색인 8·도구 색인·배송 매니페스트 통과. 어답터 팔은 env 형상만 재실행(요약 줄 파싱 1 바 미충족 — 기존). 실사용 하류 쓰기 없음."
@@ -21,12 +21,12 @@ version: 1.0
 - [PRO-31] · [ADR-62] · [ADR-63] · [WO-31a-1]·[WO-31b-1]·[WO-31c-1]·[WO-31d-1]·[WO-31e-1](archived) · [TOOL-04] · 가이드 6곳(project·plan·analytics·proposals·sprint·원장) · [TOOL-02] · [TOOL-38] · AGENTS 도구 색인 · ship-manifest · state · next 생성 뷰 · CHANGELOG · 누설 가드 방법론 목록.
 
 ## 3. 다음 작업 (단일 진입점)
-→ **[WO-29a-12]**: 온라인 template-update dry-run 확인 후 종료 판정(아래 §4). [PRO-33] 은 a~e 전부 Closed([WO-33a-1]~[WO-33e-1], archived) — d 는 adopt 배송에서 템플릿 전용 파일 제외, e 는 MIGRATION 절 · [TOOL-06]. 실제 어답터 트리에서 끝까지 돌려 본 적은 없다.
+→ 정해진 다음 WO 없음 — 사람이 고른다. 후보: 회고 회차(due) · 어답터 census · PR 12 → 13 병합. [WO-29a-12] Closed(archived, 온라인 dry-run 확인 2026-11-29) · [PRO-33] a~e Closed. 미실측: template-update 정상 적용 경로와 `--seed <ref>` 의 실제 어답터 트리 실행.
 
 ## 4. 미해결 / 주의
-- **PR 12 · 13 열림**: 12 = `feat/pro-30-pro-31` → main(6커밋). 13 = 그 위에 쌓은 `feat/pro-32-plan-reservation` → main(7커밋, 푸시됨). 둘 다 미병합 — 12 먼저. [PRO-33] d·e 와 원장 회전까지 푸시됨(13 = 10커밋).
+- **PR 12 · 13 열림**: 12 = `feat/pro-30-pro-31` → main(6커밋). 13 = 그 위에 쌓은 `feat/pro-32-plan-reservation` → main(7커밋, 푸시됨). 둘 다 미병합 — 12 먼저. [PRO-33] d·e 와 원장 회전까지 [WO-29a-12] 종료까지 푸시됨(11커밋).
 - 어답터 보고 원문(이름·환경 포함)은 공개 평면에 두지 않는다 — 저장하려면 `eval/private/`. 이 체크아웃은 커밋 뒤 깨끗하므로(ref/·spike 제외) 여기서의 이식 적용은 다시 허용된다.
-- [WO-29a-12] Active: 구현 완료, 온라인 template-update dry-run 확인·종료 판정 미완(조회 실패 exit 0 을 성공으로 세지 않는다).
+- 보류된 `template-update --apply` 는 "파일 변경 0"이라 출력하지만 앵커 파일의 확인 캐시(`lastCheck`)는 쓴다 — 설계대로이나 문구와 어긋나 보인다(미수정).
 - 권한 가드 미결(범위 밖, [ADR-62]): CI 체인에서 비차단 · `--strict` 자동 호출 부재 · HISTORY 행 삭제 무검사 · strict 는 범위 끝 커밋 트레일러만 본다.
 - [PRO-31] 한계: 회고 "증류 정체"가 무력화 WO 도 센다(현재 0건) — 미판정(무력화 문서가 생긴 뒤 실측으로). §8 미결 3(계약 소비자)·4(배송)도 미판정. §6 냉독 검증 미수행 — AGENTS 에 절차 포인터가 없어 발견 경로는 도구 색인 [TOOL-38] 과 종료 점검 축뿐이다. 검토 표의 "계보"는 같은 번호의 무관한 도메인 문서도 잡는다([TOOL-38] 한계 절).
 - 어답터 팔 env 형상 "스위트 실패 0" 미충족: 팔이 `# fail N`(TAP) 줄을 찾는데 Node 26 은 파이프에서도 `ℹ fail N` 을 낸다 — 스위트 자체의 실패 줄은 0. 팔의 파싱 문제로 보이며 미수정.
