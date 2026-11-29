@@ -100,7 +100,11 @@ check('kind: 행의 kind 가 우선', kindOf({ to: '.union-stack/spike/x.md', ki
   const d = deliveryList(UPSTREAM);
   const m = JSON.parse(fs.readFileSync(path.join(UPSTREAM, 'scripts/ship-manifest.json'), 'utf8'));
   // 어답터 팔(init --drop-template-bits 사본)에서는 shipped 중 템플릿 비트가 없다 — 실존하는 것만 본다
-  check('배송: 매니페스트 shipped(실존) 전부 포함', m.shipped.filter(p => fs.existsSync(path.join(UPSTREAM, p))).every(p => d.includes(p)));
+  const { TEMPLATE_BITS } = require('./init');
+  check('배송: 매니페스트 shipped(실존) 전부 포함 — 템플릿 전용 제외', m.shipped.filter(p => fs.existsSync(path.join(UPSTREAM, p)) && !TEMPLATE_BITS.includes(p)).every(p => d.includes(p)));
+  // [PRO-33] ④: 공개 템플릿을 지키는 도구는 실콘텐츠 레포로 가지 않는다 — init --drop-template-bits 와 같은 집합
+  check('배송: 템플릿 전용 파일 0([PRO-33] ④)', TEMPLATE_BITS.every(p => !d.includes(p)));
+  check('배송: 템플릿 전용 집합에 누설 가드와 그 테스트가 든다', ['scripts/leakage-guard.js', 'scripts/leakage-guard.test.js', '.github/workflows/template-guard.yml'].every(p => TEMPLATE_BITS.includes(p)));
   check('배송: 상류 전용 0', m.upstreamOnly.every(p => !d.includes(p)));
   check('배송: adopt-apply 자신도 배송(대상 레포의 사람이 실행)', d.includes('scripts/adopt-apply.js'));
   check('배송: 상류 실기록 제외·AGENTS와 가이드 투영·README 검토', !d.some(p => /\/(proposals\/PRO-|sprint\/WO-|plan\/meetings\/MTG-)/.test(p)) && d.includes('AGENTS.md') && d.includes('.union-stack/sprint/_GUIDE.md') && !d.includes('README.md'));

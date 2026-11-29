@@ -102,12 +102,17 @@ function linkSection(txt, froms) {
   return lines.join('\n');
 }
 
-/** 배송 목록: 상류 체크아웃에서 sync 범주로 분류되는 파일(스크립트는 매니페스트 열거분만 · 상류 전용 제외 · .union-stack 콘텐츠·review 제외). */
+/**
+ * 배송 목록: 상류 체크아웃에서 sync 범주로 분류되는 파일(스크립트는 매니페스트 열거분만 · 상류 전용 제외 · .union-stack 콘텐츠·review 제외).
+ * 템플릿 전용 파일(누설 가드 등)은 뺀다 — 공개 템플릿을 지키는 도구이고 adopt 는 실콘텐츠 레포로 간다([PRO-33] ④).
+ * 집합은 init --drop-template-bits 와 같다. template-update 도 이 집합을 재추가하지 않는다.
+ */
 function deliveryList(upstreamRoot) {
   const { readManifest } = require('./ship-manifest');
   const ctx = { manifest: readManifest(upstreamRoot), localOwned: [], upstreamIgnored: [] };
   const out = [];
-  const record = rel => { if (['copy', 'project'].includes(classifyAsset(rel, ctx).adopt)) out.push(rel); };
+  const templateOnly = new Set(require('./init').TEMPLATE_BITS);
+  const record = rel => { if (!templateOnly.has(rel) && ['copy', 'project'].includes(classifyAsset(rel, ctx).adopt)) out.push(rel); };
   ['scripts', '.github/workflows', 'ci', '.union-stack'].forEach(d => walkFiles(upstreamRoot, d, record));
   ['AGENTS.md', 'CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml'].forEach(f => { if (fs.existsSync(path.join(upstreamRoot, f))) record(f); });
   return out.sort();
