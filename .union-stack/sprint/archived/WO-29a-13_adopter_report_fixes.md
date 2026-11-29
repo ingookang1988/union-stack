@@ -2,9 +2,9 @@
 ---
 id: WO-29a-13
 title: 어답터 보고 결함 5건 — 접두 자기 ID · 카드 한도 계산 · 대시보드 clip · 카탈로그 참조 · 카드의 상류 수치
-status: Active
+status: Closed
 parent: PRO-29
-evidence: "구현 완료(2026-11-29, 테스트 먼저 — 단언별 실패 확인). rcpt:n/a — 로컬 실행: ref-linter.test 26(+4, 실패 1 = 기존 spike) · distribution-policy.test 18(+4) · smell-linter.test 23(+3) · dashboard.test 200(+5) · test-catalog.test 19(+4) · 전체 스위트 56 중 54(실패 2 = 누설·ref — 미커밋 ref/·spike 탓). weakening: dashboard.test 의 누설 검사가 코드 스팬 내용을 제외하게 좁힌 것은 오탐 제거다 — 코드 밖 원문 마커는 여전히 잡는다는 단언을 함께 넣었다. 종료 판정은 사람 몫"
+evidence: "구현 완료(2026-11-29, 테스트 먼저 — 단언별 실패 확인). rcpt:n/a — 로컬 실행: ref-linter.test 26(+4, 실패 1 = 기존 spike) · distribution-policy.test 18(+4) · smell-linter.test 23(+3) · dashboard.test 200(+5) · test-catalog.test 19(+4) · 전체 스위트 56 중 54(실패 2 = 누설·ref — 미커밋 ref/·spike 탓). weakening: dashboard.test 의 누설 검사가 코드 스팬 내용을 제외하게 좁힌 것은 오탐 제거다 — 코드 밖 원문 마커는 여전히 잡는다는 단언을 함께 넣었다. 2026-11-29 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md]
 version: 1.0
 ---

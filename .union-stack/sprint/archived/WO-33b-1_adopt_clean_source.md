@@ -2,9 +2,9 @@
 ---
 id: WO-33b-1
 title: adopt 의 출처 청결 검사 · --allow-dirty-source — [PRO-33] ① 단계 b
-status: Active
+status: Closed
 parent: PRO-33
-evidence: "구현 완료(2026-11-29, 테스트 먼저 — 단언별 실패 확인). rcpt:n/a — 로컬 실행: adopt-apply.test 66(+12) · init.test 56(+1) · 전체 스위트 56 중 54(실패 2 = 누설·ref — 미커밋 ref/·spike 탓). 종료 판정은 사람 몫"
+evidence: "구현 완료(2026-11-29, 테스트 먼저 — 단언별 실패 확인). rcpt:n/a — 로컬 실행: adopt-apply.test 66(+12) · init.test 56(+1) · 전체 스위트 56 중 54(실패 2 = 누설·ref — 미커밋 ref/·spike 탓). 2026-11-29 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md]
 version: 1.0
 ---

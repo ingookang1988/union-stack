@@ -1,7 +1,7 @@
 <!-- [Wiki] 세션 이어달리기. 세션을 마치는 에이전트가 덮어쓴다. 최신 하나만 유효.
      다음 세션 부트스트랩 시 가장 먼저 읽힘. -->
 ---
-session_id: pro32-pro33-commits-2026-11-29
+session_id: pro33-provenance-c-closed-2026-11-29
 date: 2026-11-29
 author: agent
 verification: "커밋 트리(ref/·spike 없는 격리 워크트리)에서 전체 스위트 56/56 — [PRO-32] · [WO-29a-13] · [PRO-33] 커밋 시점 각각. 작업 트리에서는 56 중 54(실패 2 = 미커밋 ref/·spike 탓). 네이밍·HISTORY·카드 린터·차단 색인 8·도구 색인·배송 매니페스트 통과. 어답터 팔은 env 형상만 재실행(요약 줄 파싱 1 바 미충족 — 기존). 실사용 하류 쓰기 없음."
@@ -12,19 +12,19 @@ version: 1.0
 
 ## 1. 세션 요약 (1~3줄)
 - 앞선 작업(PR 12 에 있음): 권한 가드 rename 수정([ADR-62]) · 소급 검토 [PRO-31] a~e([ADR-63]) · [PRO-30] A~E · [ADR-61].
-- 어답터 보고 7건(adopt·update 경로) 확인 — 전부 사실. 3~7번 수정 [WO-29a-13]. 1번·2번 배송은 [PRO-33] 승인 — a [WO-33a-1](앵커 출처) · b [WO-33b-1](더러운 출처 거부) 구현. 
+- 어답터 보고 7건 확인 — 전부 사실. 3~7번 수정 [WO-29a-13] Closed. 1번·2번 배송은 [PRO-33]: a·b·c Closed — 앵커 출처 · 더러운 출처 거부 · update 의 조상 판정과 보류. 실조회 확인: 미푸시 커밋에서 온 어답터는 main 갱신이 보류된다. main 흐름에 끼운 부분은 자동 테스트가 없다.
 - PLAN 예약 [PRO-32] 승인([ADR-64]) · 구현 a~e 종료: 상태 Reserved · `start_when` · `review_by` · 대기 집합 · 로드맵 배선에서 제외 · 질문과 health 행 · 진입 맥락 표시 · 가이드. 회고 "정체"는 WO 전용이라 PLAN 한정 범위에서는 안 바뀐다. 약화 가드 자기 테스트의 평면 의존 수정([ADR-65], `--root`).
 
 ## 2. 변경 위치 (ID 목록 — Upward Fetching 진입점)
-- [WO-29a-13] · [PRO-33] · [WO-33a-1] · [WO-33b-1] · [TOOL-06] · [TOOL-25] · [TOOL-27] · ref-linter · upstream-prefix · distribution-policy · smell-linter · dashboard · test-catalog · template-update(`source`) · adopt-apply(`sourceCleanliness`) · init.
+- [WO-29a-13]·[WO-33a-1]·[WO-33b-1]·[WO-33c-1](archived) · [PRO-33] · [TOOL-06] · [TOOL-21] · [TOOL-25] · [TOOL-27] · template-update(`source` · `provenanceVerdict` · `--allow-downgrade`) · adopt-apply · init · ref-linter · upstream-prefix · distribution-policy · smell-linter · dashboard · test-catalog.
 - [PRO-32] · [ADR-64] · [ADR-65] · [WO-32a-1]~[WO-32e-1](archived) · [TOOL-02] · [TOOL-04] · [TOOL-31] · [TOOL-32] · 가이드(plan · analytics · sprint) · MIGRATION · adapter · zfs_index · query · health · work-close · upward-fetch · retro · weakening-guard — 브랜치 `feat/pro-32-plan-reservation`.
 - [PRO-31] · [ADR-62] · [ADR-63] · [WO-31a-1]·[WO-31b-1]·[WO-31c-1]·[WO-31d-1]·[WO-31e-1](archived) · [TOOL-04] · 가이드 6곳(project·plan·analytics·proposals·sprint·원장) · [TOOL-02] · [TOOL-38] · AGENTS 도구 색인 · ship-manifest · state · next 생성 뷰 · CHANGELOG · 누설 가드 방법론 목록.
 
 ## 3. 다음 작업 (단일 진입점)
-→ **[WO-33b-1]**: [PRO-33] 단계 a·b(앵커 출처 기록 · adopt 의 출처 청결 검사) 구현·검증 완료 — [WO-33a-1]·[WO-33b-1]·[WO-29a-13] 종료 판정(사람) 대기. 닫은 뒤 단계 c(update 의 조상 판정 · 다운그레이드 보류 · update 가 출처 갱신) → d(템플릿 전용 파일 미배송) → e(문서). 그 밖의 진입점: [WO-29a-12].
+→ **[WO-29a-12]**: 온라인 template-update dry-run 확인 후 종료 판정(아래 §4). [PRO-33] 은 a·b·c Closed([WO-33a-1]~[WO-33c-1], archived) — 남은 것은 단계 d(adopt 배송에서 템플릿 전용 파일 제외)와 e(MIGRATION · 카드)이고 scaffold 로 발행해 잇는다.
 
 ## 4. 미해결 / 주의
-- **PR 12 열림**: `feat/pro-30-pro-31` → main(6커밋), 푸시됨 · 미병합. 그 위에 쌓은 `feat/pro-32-plan-reservation` 에 5커밋 — [PRO-32] · [ADR-65] · [WO-29a-13] · [PRO-33] a·b · HANDOFF. **미푸시**. PR 12 가 병합되기 전에는 기준이 움직일 수 있다. 푸시·PR 은 승인 필요.
+- **PR 12 열림**: `feat/pro-30-pro-31` → main(6커밋), 푸시됨 · 미병합. 그 위에 쌓은 `feat/pro-32-plan-reservation` 에 7커밋 — [PRO-32] · [ADR-65] · [WO-29a-13] · [PRO-33] a·b · HANDOFF · [PRO-33] c · 보관/HANDOFF. **미푸시**. 푸시·PR 은 승인 필요.
 - 어답터 보고 원문(이름·환경 포함)은 공개 평면에 두지 않는다 — 저장하려면 `eval/private/`. 이 체크아웃은 커밋 뒤 깨끗하므로(ref/·spike 제외) 여기서의 이식 적용은 다시 허용된다.
 - [WO-29a-12] Active: 구현 완료, 온라인 template-update dry-run 확인·종료 판정 미완(조회 실패 exit 0 을 성공으로 세지 않는다).
 - 권한 가드 미결(범위 밖, [ADR-62]): CI 체인에서 비차단 · `--strict` 자동 호출 부재 · HISTORY 행 삭제 무검사 · strict 는 범위 끝 커밋 트레일러만 본다.
