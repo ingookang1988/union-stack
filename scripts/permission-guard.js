@@ -193,9 +193,15 @@ function findViolations(changes, meta = {}, opts = {}) {
 // --- git 어댑터 (얇음) ---
 // 인자 배열로만 호출(execFile) — git이 보고한 파일명이 셸을 거치지 않는다(명령 주입 차단).
 // core.quotepath=false: non-ASCII(한글 등) 경로의 octal-quote를 끄지 않으면 경로 매칭이 조용히 실패한다.
-function git(args) {
-  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], { encoding: 'utf8' });
+function git(args, cwd) {
+  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], { encoding: 'utf8', ...(cwd ? { cwd } : {}) });
 }
+
+// 모든 diff 는 rename 을 **삭제 + 추가**로 분해해서 읽는다. rename 탐지가 켜져 있으면(git 기본값)
+// numstat 이 경로를 `dir/{a.md => b.md}` 한 줄로 내는데, 그 문자열은 어느 평면 규칙에도 안 맞아
+// `other` 로 분류된다 — 원장을 rename 하면서 항목을 지우는 변경이 검사 밖으로 빠졌다(실측).
+// 분해하면 옛 경로의 삭제 줄이 그대로 보존 검사에 들어가고, 무손실 이동은 추가 줄과 맞아 통과한다.
+const NO_RENAMES = '--no-renames';
 
 // --- 검사 가능 상태 판정 (preflight) ---
 // Fail-close(AGENTS.md 규칙 1): 검사를 *수행할 수 없는* 상태는 통과가 아니다.
@@ -236,12 +242,12 @@ function preflight(env, opts = {}) {
 
 // append-only 위반은 *실제 엔트리*만 본다(판정은 isSubstantiveLine — 순수, 테스트됨).
 // 계수가 아니라 **줄 자체**를 낸다 — 보존 검사가 축자 대조를 하려면 내용이 필요하다.
-function substantiveLines(range, file, sign) {
-  const args = ['diff', '--unified=0'];
+function substantiveLines(range, file, sign, cwd) {
+  const args = ['diff', NO_RENAMES, '--unified=0'];
   if (range) args.push(range); else args.push('--cached');
   args.push('--', file);
   let out = '';
-  try { out = git(args); } catch { return []; }
+  try { out = git(args, cwd); } catch { return []; }
   const skip = sign === '-' ? '---' : '+++';
   return out.split('\n')
     .filter(l => l.startsWith(sign) && !l.startsWith(skip))
@@ -249,11 +255,11 @@ function substantiveLines(range, file, sign) {
     .filter(isSubstantiveLine);
 }
 
-function readChanges(range) {
-  const args = ['diff', '--numstat'];
+function readChanges(range, { cwd } = {}) {
+  const args = ['diff', NO_RENAMES, '--numstat'];
   if (range) args.push(range); else args.push('--cached');
   let out = '';
-  try { out = git(args); } catch { return null; } // git 아님/실패 → 건너뜀
+  try { out = git(args, cwd); } catch { return null; } // git 아님/실패 → 건너뜀
   return out.split('\n').filter(Boolean).map(line => {
     const [a, r, ...rest] = line.split('\t');
     const p = rest.join('\t');
@@ -262,8 +268,8 @@ function readChanges(range) {
     // append-only 경로만 줄 내용을 수집한다 — 보존 검사의 재료이고, 그 외 경로엔 쓸 데가 없다
     // (diff 2회/파일의 비용을 평상시엔 안 낸다 — Check C 보강 필드와 같은 방침).
     if (classify(p) === 'append-only') {
-      c.removedLines = removed > 0 ? substantiveLines(range, p, '-') : [];
-      c.addedLines = c.added > 0 ? substantiveLines(range, p, '+') : [];
+      c.removedLines = removed > 0 ? substantiveLines(range, p, '-', cwd) : [];
+      c.addedLines = c.added > 0 ? substantiveLines(range, p, '+', cwd) : [];
       c.removed = c.removedLines.length;
     }
     return c;
@@ -272,14 +278,14 @@ function readChanges(range) {
 
 // --- Check C 보강 필드(strict에서만 조회 — diff 2회/파일의 비용을 평상시엔 안 낸다) ---
 function newFileSet(range) {
-  const args = ['diff', '--diff-filter=A', '--name-only'];
+  const args = ['diff', NO_RENAMES, '--diff-filter=A', '--name-only'];
   if (range) args.push(range); else args.push('--cached');
   try { return new Set(git(args).split('\n').filter(Boolean)); } catch { return new Set(); }
 }
 
 // 이 변경이 tier를 reviewed/ratified로 "도입"했는가(diff의 + 줄 기준 — 기존 줄 유지와 구별).
 function tierEscalatedIn(range, file) {
-  const args = ['diff', '--unified=0'];
+  const args = ['diff', NO_RENAMES, '--unified=0'];
   if (range) args.push(range); else args.push('--cached');
   args.push('--', file);
   let out = '';
@@ -366,6 +372,6 @@ function run(argv = process.argv.slice(2)) {
   return OUTCOME.PASS;
 }
 
-module.exports = { classify, findViolations, accountRemovals, isSubstantiveLine, preflight, globToRe, readGrants, enrichForTier, run, CONTRACT, SCHEMA, APPEND_ONLY };
+module.exports = { classify, findViolations, accountRemovals, isSubstantiveLine, preflight, globToRe, readGrants, enrichForTier, readChanges, run, CONTRACT, SCHEMA, APPEND_ONLY };
 
 if (require.main === module) process.exit(withContract(CONTRACT, run)());

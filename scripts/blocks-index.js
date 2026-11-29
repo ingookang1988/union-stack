@@ -39,14 +39,8 @@ const REOPEN_RE = /reopen_when: *["“]([^"”]+)["”]/;
  * ⚠ 존재 이유: [ADR-07] — 자기 도메인 용어를 다루는 레포에서 문자열 매칭 계측은 **항상**
  *   자기 언급에 오염된다. 실측 재현: [PRO-14] §3의 *가공 예시* 표식이 실제 항목으로 집계됐다.
  */
-function stripFences(txt) {
-  let fenced = false;
-  return String(txt || '').split(/\r?\n/).map(l => {
-    if (/^\s*```/.test(l)) { fenced = !fenced; return ''; }
-    if (fenced) return '';
-    return l.replace(/`[^`]*`/g, ''); // 인라인 코드 스팬도 인용이지 표식이 아니다(3겹째)
-  });
-}
+// 구현은 ledger.js 한 벌([PRO-31]) — 원장 표식을 읽는 곳이 셋(차단 · 영향 선언 · 무력화 파생)이 됐다.
+const { stripFences } = require('./ledger');
 
 /**
  * 텍스트 → 차단 항목 목록(순수). 한 줄에 `blocks: "..."` 가 있으면 한 항목.

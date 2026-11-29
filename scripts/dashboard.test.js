@@ -277,6 +277,14 @@ check('prose: 마커 없는 산문은 esc 와 같다', prose('평범한 한 줄'
 check('closeDanglingMarker: 짝 맞으면 그대로', closeDanglingMarker('`a` **b**') === '`a` **b**');
 check('closeDanglingMarker: 짝 없는 볼드를 닫는다', closeDanglingMarker('앞 **강조') === '앞 **강조**');
 check('closeDanglingMarker: 짝 없는 코드도 닫는다', closeDanglingMarker('앞 `코드') === '앞 `코드`');
+// 어답터 보고([WO-29a-13]): 여는 마커 **바로 뒤**에서 잘리면 닫는 순간 빈 스팬(``)이 되어 prose 가 렌더하지 못하고 원문이 샌다 — 그때는 닫지 않고 뗀다(잃는 내용이 없다).
+{
+  const src = '하네스 CI는 로컬(`npm run x`)로 돌린다';
+  const at = src.indexOf('`') + 1;
+  check('clip: 여는 백틱 바로 뒤 절단 → 백틱 없음', clip(src, at) === '하네스 CI는 로컬(…' && !/`/.test(prose(clip(src, at))));
+  check('clip: 스팬 한가운데 절단은 종전대로 닫는다', clip(src, at + 2) === '하네스 CI는 로컬(`np`…');
+  check('closeDanglingMarker: 여는 볼드 바로 뒤도 뗀다', closeDanglingMarker('앞 **') === '앞');
+}
 check('clip: 상한 이하면 그대로', clip('짧다', 10) === '짧다');
 check('clip: 짝이 맞으면 그대로 자른다', clip('`ok` 이어지는 긴 문장', 8).startsWith('`ok`'));
 // 회귀: 여는 마커가 맨 앞이면 "경계까지 물러나기"는 텍스트를 통째로 지웠다(빈 문자열 + 말줄임).
@@ -512,8 +520,12 @@ check('합성: 자기완결(외부 참조 0)', html.startsWith('<!doctype html>'
 check('합성: 결정성(같은 입력 → 같은 출력)', render(data, { title: 'real' }) === html);
 
 // 합성 — 본문(속성 제외)에 마크다운 마커가 원문으로 남지 않는다. 이슈 #6 의 회귀 고정.
-const bodyText = html.slice(html.indexOf('<main>')).replace(/title="[^"]*"/g, '').replace(/<[^>]*>/g, '');
+// 코드 스팬의 **내용**은 검사에서 뺀다 — 마크업 문법을 코드로 인용한 문장(`**굵게**`)은 누설이 아니라 정상 렌더다(어답터 보고 [WO-29a-13] 의 오탐).
+const leakText = h => h.replace(/title="[^"]*"/g, '').replace(/<code>[\s\S]*?<\/code>/g, '').replace(/<[^>]*>/g, '');
+const bodyText = leakText(html.slice(html.indexOf('<main>')));
 check('합성: 렌더 본문에 원문 마크다운 마커 0', !/\*\*|`/.test(bodyText));
+check('누설 검사: 코드로 인용한 마커는 누설이 아니다', !/\*\*|`/.test(leakText(prose('문법은 `**굵게**` 다'))));
+check('누설 검사: 코드 밖의 원문 마커는 여전히 잡는다', /\*\*/.test(leakText('<p>앞 **강조</p>')) && /`/.test(leakText('<p>앞 `코드</p>')));
 
 // 합성 — 제품 축이 실평면에서 렌더되고, 어답터 섹션이 축에 얹힌다
 check('합성: 제품 축 페이지가 있다',

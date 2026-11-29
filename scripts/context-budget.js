@@ -104,14 +104,18 @@ function gatherInjects(root = path.resolve(__dirname, '..')) {
 function gather(root = path.resolve(__dirname, '..')) {
   const projectTxt = readDir(root, '.union-stack/project', /^IDENTITY.*\.md$/) + readIf(root, '.union-stack/project/HISTORY.md');
   const profileTxt = readDir(root, '.union-stack/profile/human', /^(user|team|org)/) + readDir(root, '.union-stack/profile/agent', /^agent/);
+  // Lazy loading avoids a module-load cycle with profile-resolve's estimateTokens import.
+  const selected = fs.existsSync(path.join(root, '.union-stack/profile/active.local.json'))
+    ? require('./profile-resolve').resolve(root) : null;
   const handoffTxt = readIf(root, '.union-stack/sprint/HANDOFF.md');
   const b = budgetsFor(root);
   const r = computeBudget([
     { name: 'project', tokens: estimateTokens(projectTxt), budget: b.project },
-    { name: 'profile', tokens: estimateTokens(profileTxt), budget: b.profile },
+    { name: 'profile', tokens: selected ? (selected.budget?.profile || 0) : estimateTokens(profileTxt), budget: b.profile },
     { name: 'handoff', tokens: estimateTokens(handoffTxt), budget: b.handoff },
   ], b.total);
   r.advisory = { agents: measureAgents(readIf(root, 'AGENTS.md')), injects: gatherInjects(root) };
+  if (selected) r.advisory.profile = { diagnostics: selected.diagnostics, task: 'unspecified; task-scoped increments measured by profile-resolve --task' };
   return r;
 }
 

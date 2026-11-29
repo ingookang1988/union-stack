@@ -59,6 +59,22 @@ function inject(catalogTxt, table) {
   return catalogTxt.replace(BLOCK_RE, (_, b, __, e) => `${b}${eol}${body}${eol}${e}`);
 }
 
+/**
+ * 어답터용 표(순수) — 로컬 색인에 **없는** ID 에만 `up:` 을 붙인다. 태그는 상류 코드에 적힌 문장이라 상류 전용 도구
+ * (배송되지 않는 TOOL)나 상류 제안의 ID 를 품는다. 그대로 쓰면 어답터의 참조 린터에 미해소가 뜬다(어답터 보고 [WO-29a-13]).
+ */
+function localizeRefs(table, knownIds) {
+  return require('./ref-linter').prefixUpstreamRefs(table, { keep: knownIds });
+}
+
+/** 이 레포에 쓸 표(얇은 FS 층) — 상류(템플릿)는 그대로, 어답터는 로컬에 없는 ID 를 접두한다. */
+function tableFor(root, assets) {
+  const table = buildTable(assets);
+  if (require('./adapter').isTemplateRepo(root)) return table;
+  const known = new Set(require('./zfs_index').buildIndex(root).map(d => `${d.domain}-${d.id}`));
+  return localizeRefs(table, known);
+}
+
 function gather(root = path.resolve(__dirname, '..')) {
   const dir = path.join(root, SCRIPTS_DIR);
   const out = [];
@@ -79,7 +95,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   // 어답터는 init 후 자기 카탈로그를 새로 쓴다 — 부재는 정상이지 고장이 아니다([ADR-28]).
   if (!fs.existsSync(catalogPath)) { console.log('test-catalog: 카탈로그 문서 없음 — INFO 해당 없음(어답터 미작성).'); return OUTCOME.PASS; }
   const current = fs.readFileSync(catalogPath, 'utf8');
-  const expected = inject(current, buildTable(assets));
+  const expected = inject(current, tableFor(root, assets));
   if (expected === null) {
     console.error(`test-catalog: ${CATALOG} 에 마커 블록(test-catalog:begin/end)이 없다 — 생성 뷰 미설치. 블록을 추가하고 --write 하라.`);
     return OUTCOME.CLARIFY;
@@ -97,7 +113,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   return OUTCOME.PASS;
 }
 
-module.exports = { extractTags, buildTable, inject, gather, run, CONTRACT, TAG_RE, BLOCK_RE, CATALOG };
+module.exports = { extractTags, buildTable, localizeRefs, tableFor, inject, gather, run, CONTRACT, TAG_RE, BLOCK_RE, CATALOG };
 
 // CLARIFY(3)를 그대로 내보낸다 — ci.js 체인이 [PRO-11] 코드로 판정한다(비차단 단계).
 if (require.main === module) process.exit(withContract(CONTRACT, run)());

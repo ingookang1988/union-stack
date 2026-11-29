@@ -42,7 +42,7 @@
 //
 // 실행:
 //   node scripts/adopter-arm.js                 # 두 축 전부
-//   node scripts/adopter-arm.js --shape env     # 한 축만 (env|data|legacy|serial|vocab|nonjs|kit)
+//   node scripts/adopter-arm.js --shape env     # 한 축만 (env|data|legacy|serial|vocab|nonjs|kit|firstship)
 //   node scripts/adopter-arm.js --keep <dir>    # 워크스페이스 보존(디버깅)
 //   node scripts/adopter-arm.js --json
 const fs = require('fs');
@@ -180,7 +180,23 @@ function noJsReachable(html) {
 function envArm(ws) {
   const bars = [];
   const before = (readLedger(ws).match(/^- \[\d{4}-\d{2}-\d{2}\]\[ADR-\d+\]:/gm) || []).length;
-  const init = run(ws, ['scripts/init.js', '--name', 'Adopter Probe', '--slug', 'probe', '--apply', '--drop-template-bits']);
+  // A published snapshot, not the developer's private/untracked files, is the clone baseline.
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-env-source-'));
+  const git = (cwd, args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  let init;
+  try {
+    const tracked = git(ROOT, ['ls-files', '-z']).split('\0').filter(Boolean);
+    const shipped = require('./ship-manifest').scan(ROOT).shipped;
+    const publish = [...new Set([...tracked, ...shipped])].filter(p => fs.existsSync(path.join(ws, p)));
+    // Reuse copyTree; git tracks only the explicit publication set below.
+    copyTree(ws, source, { includeFile: p => publish.includes(p) });
+    for (const r of [source, ws]) {
+      git(r, ['init', '-q']); git(r, ['config', 'user.email', 'test@example.invalid']); git(r, ['config', 'user.name', 'boundary-probe']);
+      git(r, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], publish.join('\0') + '\0');
+      git(r, ['commit', '-qm', 'publication fixture']);
+    }
+    init = run(ws, ['scripts/init.js', '--name', 'Adopter Probe', '--slug', 'probe', '--source', source, '--apply', '--drop-template-bits']);
+  } finally { fs.rmSync(source, { recursive: true, force: true }); }
   bars.push({ name: 'init 적용', ok: init.code === 0, detail: init.code === 0 ? '' : init.stderr.slice(0, 200) });
 
   // 상류 결정 기록이 한 건도 넘어가지 않는가([ADR-36]① — 머리는 리셋되는데 **회전본이 남아**
@@ -190,7 +206,7 @@ function envArm(ws) {
 
   const suite = run(ws, ['--test', 'scripts/*.test.js']);
   const failLine = (suite.stdout.match(/^# fail (\d+)$/m) || [])[1];
-  bars.push({ name: '스위트 실패 0', ok: failLine === '0', detail: `fail ${failLine ?? '?'} (픽스처 부재는 건너뜀이지 실패가 아니다)` });
+  bars.push({ name: '스위트 실패 0', ok: suite.code === 0 && failLine === '0', detail: `fail ${failLine ?? '?'} · ${(suite.stdout + suite.stderr).split('\n').filter(l => /FAIL|not ok|Error:/.test(l)).slice(0, 12).join(' | ')}` });
 
   const health = run(ws, ['scripts/health.js']);
   bars.push({ name: 'health 크래시 0 · exit 0', ok: health.code === 0 && !crashed(health), detail: `exit ${health.code}` });
@@ -514,6 +530,22 @@ function nonjsArm(ws) {
   return bars;
 }
 
+/** 첫 배송 형상([ADR-61]): base 에 가드가 없고, 같은 범위에 가드를 설명하는 문서가 들어온다. */
+function firstshipArm(ws) {
+  const git = args => execFileSync('git', args, { cwd: ws, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const guard = ['scripts/weakening-guard.js', 'scripts/weakening-guard.test.js'];
+  fs.rmSync(path.join(ws, '.git'), { recursive: true, force: true });
+  git(['init', '-q']); git(['config', 'user.email', 'test@example.invalid']); git(['config', 'user.name', 'first-ship-probe']); git(['config', 'core.autocrlf', 'false']);
+  git(['add', '-A']); git(['rm', '-q', '--cached', '--ignore-unmatch', ...guard]); git(['commit', '-qm', 'base without guard']);
+  fs.writeFileSync(path.join(ws, 'guard-note.md'), '# 가드 설명\n\n| 마커 | eslint-disable · @ts-ignore |\n\ntest.skip(a) 를 센다\n');
+  git(['add', '-f', 'guard-note.md', ...guard]); git(['commit', '-qm', 'first ship']);
+  const wg = run(ws, ['scripts/weakening-guard.js', '--range', 'HEAD~1..HEAD', '--json']);
+  let j = null;
+  try { j = JSON.parse(wg.stdout); } catch { /* null */ }
+  return [{ name: '첫 배송 + 가드 설명 문서: 자기언급으로 REJECT 하지 않는다(예외 순증 0)', ok: !crashed(wg) && wg.code !== 1 && !!j && j.analysis.exceptions.net === 0,
+    detail: j ? 'OUT · 파일 FILES · 예외 NET'.replace('OUT', j.outcome).replace('FILES', j.files).replace('NET', j.analysis.exceptions.net) : 'exit ' + wg.code + ' · 측정 실패' }];
+}
+
 /** 손 이식 어답터 형상(순수 계획): 지울 것·패치할 것. */
 function kitShape() {
   const { KIT_FILES, ANCHOR } = require('./union-stack-kit');
@@ -545,8 +577,8 @@ function kitArm(ws) {
   return bars;
 }
 
-const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit'];
-const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm };
+const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit', 'firstship'];
+const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm, firstship: firstshipArm };
 
 function main(argv = process.argv.slice(2)) {
   const si = argv.indexOf('--shape');
@@ -560,7 +592,13 @@ function main(argv = process.argv.slice(2)) {
   for (const s of shapes) {
     const ws = keep ? path.join(keep, s) : fs.mkdtempSync(path.join(os.tmpdir(), `arm-${s}-`));
     fs.mkdirSync(ws, { recursive: true });
-    const files = copyTree(ROOT, ws);
+    let includeFile;
+    if (s === 'env') {
+      const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
+      const published = new Set([...tracked, ...require('./ship-manifest').scan(ROOT).shipped]);
+      includeFile = p => published.has(p);
+    }
+    const files = copyTree(ROOT, ws, { includeFile });
     const bars = ARMS[s] ? ARMS[s](ws) : [{ name: `알 수 없는 형상 '${s}'`, ok: false, detail: `${SHAPES.join('|')}|all` }];
     results.push({ shape: s, workspace: keep ? ws : null, files, bars });
     if (!keep) fs.rmSync(ws, { recursive: true, force: true });

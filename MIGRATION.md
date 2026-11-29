@@ -4,9 +4,18 @@
 -->
 # Migrating an existing project onto union-stack
 
-## Two paths
-- **Fresh / mostly empty repo** → run `node scripts/init.js --name "My Project" --apply` (seeds identity, strips dummies, resets manifests). Then fill in.
-- **Existing doc-stack (6/7-doc, ad-hoc docs, wiki)** → map your files onto the plane using the table below, then validate with `node scripts/zfs-linter.js`.
+## Three paths
+Common Profile is opt-in ([PRO-30c]): create a **private** `profile/active.local.json` only after explicitly choosing the user and common source, following the profile/human guide. Run `node scripts/profile-resolve.js --task review --json` to inspect the result; review evidence and project norms before applying it. No user is inferred and no real values are shipped. Never commit the output or local configuration; ignore rules do not untrack existing files. The leakage guard rejects tracked Profile `*.local.md/json`. Moving the common source requires only a private link update.
+
+- **Fresh template clone** → in the target clone, preview `node scripts/init.js --name "My Project" --source <clean-template-checkout>`, then add `--apply`. The source must be a separate clean Git checkout. Init checks the source and target before removing upstream records or seeding project files. Existing local profiles are preserved; upstream decisions, work orders and evaluation data are excluded. Fill in the generated identity afterwards.
+- **Existing doc-stack (6/7-doc, ad-hoc docs, wiki)** → run `node scripts/init.js --adopt <repo> --out plan.json`, review the mapping, then run `--adopt <repo> --plan plan.json --apply` from the target's own session. High rows and explicitly approved medium rows apply; original documents retain Git history. Existing target files are preserved. Reusable guides and AGENTS are projected only into missing paths; their indexes use the target's cards and decisions.
+- **Already adopted by hand** → use `scripts/union-stack-kit.js` to establish the updater and anchor, then review `template-update --proposal`. Existing files and local patches are protected. This path does not reset the project's documents.
+
+### Distribution boundary update ([PRO-30])
+- ⚠ Fresh clone initialization now requires `--source <clean-template-checkout>` for `--apply`. It refuses self-initialization, dirty tracked files, unknown assets and source/content mismatches. `--force` no longer resets an already initialized project. Unknown or locally changed content needs review, not deletion.
+- Script delivery uses `ship-manifest`; document policy uses `distribution-policy`. TOOL implementation metadata is generated into the manifest. Review/projected documents are excluded from sync anchors; only matching source sync content is seeded.
+- Evaluation records are no longer update targets. `template-guard.yml` is review-only on update; use `--drop-template-bits` in a new clone to remove template-specific checks. No hooks are installed.
+- Existing downstream copies of upstream records are not automatically deleted. Inspect them in that project's session before any cleanup. Real user values and local reference settings are never shipped.
 
 ## Mapping table (old → new home)
 Copy this, fill the right column, then move files.
@@ -95,6 +104,10 @@ This file is adopter-owned — upstream never touches it.
   upstream one by `zfs_index` and `work-close` (so locks, the worktable, health and the roadmap view all
   follow). Values not in the map pass through unchanged — nothing is enforced; the original is kept as
   `rawStatus`. (PRO-27 ②)
+  To use plan reservation (PRO-32) with your own word, map it to `Reserved`: `"statusMap": { "Backlog": "Reserved", "On hold": "Reserved" }`.
+  A reserved plan is left out of the active roadmap count, gets its own `reservations` row in `health`, and should carry
+  `start_when:` (and optionally `review_by:`). Nothing is migrated for you: `init --adopt` still drafts `backlog`/`planned`
+  as `Draft`, because whether a plan's content is agreed is your call. Reservation applies to plans, not work orders.
 - `evidenceFields: { evidence: [...], closed_by: [...] }` — local aliases for the two closure fields.
   The upstream field wins when present; aliases are tried in order.
 - `lineage.arithmeticFrom: N` — ID arithmetic (`WO-01a1-2` → `01a1` → `01a` → `01`) is applied only to IDs
@@ -227,6 +240,26 @@ Two directories were renamed for clarity (folder name now matches its meaning):
 | `mechanism/` | `verification/` | "mechanism" collides with "architectural mechanism"; this plane verifies |
 
 Move the folders and update any bracket-ID/text references; IDs themselves are unchanged.
+
+### ⚠ PRO-33 — record where your copy came from (run `--seed <ref>` once)
+The sync anchor (`.union-stack/template-sync.json`) now records the upstream **commit** your files came from (`source`).
+`template-update` compares that commit with the target ref instead of trusting the CHANGELOG number, which does not
+change between releases.
+
+- **Adopted or cloned before this change** — your anchor has no source. `template-update` still runs and prints a
+  warning at the top. Fix it once: `node scripts/template-update.js --seed main` (or the tag you actually took). This
+  looks up that ref's commit and records it. Seeding also declares every current file "in sync", so run it only on a
+  tree whose files really match that ref.
+- **`--apply` says it is held** — the target is older than your source, the histories diverged, your source commit
+  does not exist upstream (the copy was made from an unpushed checkout or a fork), or the lookup failed. No file is
+  changed. If you took files from a branch other than the one you update from, this is expected: seed to a ref you
+  trust, or pass `--allow-downgrade` when moving back is what you intend.
+- **`init --adopt … --apply` refuses a dirty source** — the upstream checkout you run it from must have the delivered
+  files committed. Use a clean checkout; `--allow-dirty-source` proceeds and marks the anchor `dirty: true`.
+- **Template-only files are no longer delivered by adopt** — `scripts/leakage-guard.js`, `scripts/leakage-guard.test.js`
+  and `scripts/zfs_index.test.js` guard the public template. If an earlier adopt left them in a private repository you
+  may delete them: `health` then reports the leakage gate as not applicable, and `template-update` will not add them
+  back. Keep them only if your repository is itself a public template.
 
 ### ⚠ PRO-14 — add the re-proposal blocks marker to your AGENTS.md
 `AGENTS.md` is a *review*-category file (upstream reports drift; it never overwrites yours), so this

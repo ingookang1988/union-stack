@@ -1,6 +1,7 @@
 <!-- [Wiki] 더미 예시 — 에이전트 카드(A2A 구조 차용, 호환 주장 아님). -->
 ---
 name: 예시-builder-agent
+id: agent-example
 description: (예시) union-stack 빌더 에이전트 — 게이트 준수 코딩 담당
 version: 0.1.0
 provider:

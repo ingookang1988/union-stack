@@ -242,7 +242,39 @@ function arithmeticApplies(cfg, id) {
  * 로컬 상태 → 상류 어휘(순수). 정확 일치 → **첫 토큰** 일치(어답터 실측: `Done (2026-01-01)` 같은 산문 status 가 흔하다 — 센서스 1회차) → 그대로.
  * 매핑에 없으면 강제하지 않는다. null 은 null.
  */
-const UPSTREAM_STATUS = new Set(['Draft', 'Active', 'Verifying', 'Closed']);
+const UPSTREAM_STATUS = new Set(['Draft', 'Active', 'Verifying', 'Closed', 'Superseded', 'Reserved']);
+
+/**
+ * 종결 상태 집합 — **정본은 여기 하나**([PRO-31] ③). 종전엔 3벌이었다: 질의·회고는 Closed·Crystallized 만,
+ * 대시보드는 5종. 그래서 문서를 Superseded 로 표시해도 로드맵 배선·회고 지표에선 활성으로 집계됐고
+ * PLAN GC 조건("자식 전부 terminal")도 충족되지 않았다. 소비자는 이 **집합 객체**를 그대로 쓴다(복제 금지).
+ *   Closed · Crystallized — 정상 종결(WO · PLAN)   Superseded — 결정으로 효력 상실(무력화)
+ *   Rejected — 기각(PRO)                          Archived — 활성 집합에서 뺀 것
+ * 정본이므로 변경 메서드를 막는다 — 소비자가 자기 편의로 어휘를 늘리면 다시 N벌이 된다.
+ */
+const TERMINAL_STATUS = sealed('TERMINAL_STATUS', ['Closed', 'Crystallized', 'Superseded', 'Rejected', 'Archived']);
+/** 종결 상태인가(순수). 미기입(null)은 종결이 아니다 — "모름"을 "끝남"으로 읽지 않는다. */
+function isTerminal(status) { return status != null && TERMINAL_STATUS.has(status); }
+
+/**
+ * 대기 상태 집합 — **정본은 여기 하나**([PRO-32] ②). 활성도 종결도 아닌 세 번째 묶음이다.
+ *   Reserved — 기획은 합의됐고 착수는 조건(`start_when:`)을 기다린다.
+ * 종전엔 이 상태를 적을 값이 없어 Draft 가 "쓰는 중"과 "기다리는 중"을 겸했고, 의도된 대기가 회고 정체·
+ * 로드맵 무연결로 집계됐다. 대기는 **종결이 아니다** — 할 일이 남아 있으므로 부모 PLAN 의 GC 조건을 채우지 않는다.
+ * 어답터의 로컬 어휘(Backlog · 보류 …)는 `statusMap` 으로 Reserved 에 매핑하면 같은 취급을 받는다.
+ */
+const WAITING_STATUS = sealed('WAITING_STATUS', ['Reserved']);
+/** 대기 상태인가(순수). 미기입(null)은 대기가 아니다. */
+function isWaiting(status) { return status != null && WAITING_STATUS.has(status); }
+
+/** 정본 집합(순수) — 변경 메서드를 막는다. 소비자가 자기 편의로 어휘를 늘리면 다시 N벌이 된다. */
+function sealed(name, values) {
+  const set = new Set(values);
+  for (const m of ['add', 'delete', 'clear']) {
+    set[m] = () => { throw new Error(`${name} 는 정본이다 — scripts/adapter.js 에서만 바꾼다`); };
+  }
+  return set;
+}
 function mapStatus(cfg, raw) {
   if (raw == null) return null;
   const m = (cfg && cfg.statusMap) || {};
@@ -284,4 +316,4 @@ function isTemplateRepo(root = path.resolve(__dirname, '..')) {
   } catch { return false; }
 }
 
-module.exports = { CONFIG_PATH, DEFAULTS, ALIASABLE_FIELDS, CHECK_KINDS, CHECK_COSTS, SECTION_KEYS, parseConfig, load, isTemplateRepo, mapStatus, fieldAliases, arithmeticApplies, normalizeHeading, resolveSection, missingSections };
+module.exports = { CONFIG_PATH, DEFAULTS, ALIASABLE_FIELDS, CHECK_KINDS, CHECK_COSTS, SECTION_KEYS, parseConfig, load, isTemplateRepo, mapStatus, TERMINAL_STATUS, isTerminal, WAITING_STATUS, isWaiting, fieldAliases, arithmeticApplies, normalizeHeading, resolveSection, missingSections };

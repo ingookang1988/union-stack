@@ -47,11 +47,36 @@ function upwardFetch(id, index, domain = null) {
   const context = index
     .filter(d => declaredKeys.has(keyOf(d)) || (CONTEXT_DOMAINS.has(d.domain) && ids.has(d.id)))
     .sort((a, b) => a.domain.localeCompare(b.domain) || a.id.localeCompare(b.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic' }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic', ...supersededFields(d) }));
   const lessons = index
     .filter(d => d.domain === 'LSN' && ids.has(d.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, ...supersededFields(d) }));
   return { id, chain, declared: declared.map(keyOf), context, lessons };
+}
+
+// 무력화 문서는 맥락에서 **빼지 않는다**([PRO-31] ④) — 왜 버렸는지가 가장 필요한 순간에 안 보이게 되기 때문이다.
+// 대신 행마다 표시를 실어 보낸다(경고이지 금지가 아니다 — HISTORY 등재 규율 2 와 같은 문법).
+// 예약([PRO-32] ④)도 같은 문법이다: 예약된 조상 PLAN 은 맥락에 남기고 "아직 시작 조건이 안 됐다"를 실어 보낸다.
+// 예약은 PLAN 의 어휘라(RESERVABLE) 다른 도메인의 같은 상태 값에는 표시하지 않는다.
+const supersededFields = d => {
+  const reserved = RESERVABLE.has(d.domain) && isWaiting(d.status);
+  return { superseded: d.status === 'Superseded', supersededBy: d.supersededBy || null,
+    reserved, startWhen: reserved ? d.startWhen || null : null, reviewBy: reserved ? d.reviewBy || null : null };
+};
+
+/** 예약 안내 한 줄(순수) — CLI 가 맥락 행 뒤에 붙인다. 예약이 아니면 빈 문자열. 조건이 없으면 그 사실도 드러낸다. */
+function reservedNote(d) {
+  if (!d || !d.reserved) return '';
+  if (!d.startWhen) return '  ⏸ reserved — 착수 조건 미기입(frontmatter `start_when:` 이 없다) · 아직 착수 전';
+  return `  ⏸ reserved — start_when: ${d.startWhen}${d.reviewBy ? ` · review_by: ${d.reviewBy}` : ''}`;
+}
+
+/** 무력화 안내 한 줄(순수) — CLI 가 맥락 행 뒤에 붙인다. 유효한 문서는 빈 문자열. 근거 결정이 없으면 그 사실도 드러낸다. */
+function supersededNote(d) {
+  if (!d || !d.superseded) return '';
+  return d.supersededBy
+    ? `  ⚠ superseded by [${d.supersededBy}] — 효력 없음(경위 참고용 · 현행 요구로 구현하지 말 것)`
+    : '  ⚠ superseded — 효력 없음(근거 결정 미기입: frontmatter `superseded_by:` 가 없다)';
 }
 
 /**
@@ -197,7 +222,8 @@ function normEnforcement(index, enforcers = [], planeCites = {}, docs = {}) {
 }
 
 // WO/PLAN 의 종결 상태 — roadmapWiring 이 "활성"을 거를 때 쓴다(frontmatter status 가 정본).
-const TERMINAL = new Set(['Closed', 'Crystallized']);
+// 정본은 adapter.js 한 벌([PRO-31] ③) — 여기서 다시 정의하지 않는다.
+const { TERMINAL_STATUS: TERMINAL, isWaiting } = require('./adapter');
 
 /**
  * 로드맵 배선 관측(순수) — [PRO-19] ②. 판정·점수 없음([PRO-11] §4 측도 금지).
@@ -206,17 +232,69 @@ const TERMINAL = new Set(['Closed', 'Crystallized']);
  *   unanchored — 활성 PLAN/WO/WF 인데 계보 뿌리에 PHASE 가 없다(마일스톤 밖의 작업).
  *   stale     — 어떤 활성 계보도 내려오지 않는 PHASE(정체 중이거나 종료 처리 누락).
  * 쓰기는 강제하지 않는다 — roadmap 은 Schema(인간 소유)라 갱신은 신호를 본 인간의 몫.
+ *
+ * 대기([PRO-32] ② — Reserved)는 활성이 아니다: 기획은 합의됐고 착수가 조건을 기다리는 문서를 "무연결"·"정체"로
+ * 세면 의도된 대기에 경고가 나고 진짜 방치가 그 잡음에 묻힌다. 그렇다고 사라지게 두지도 않는다:
+ *   waiting     — 대기 문서 수(활성 수와 따로).
+ *   waitingOnly — 활성 계보는 없고 대기 계보만 내려오는 PHASE. 정체(stale)가 아니라 "때를 기다리는 중"이다.
  */
 function roadmapWiring(index) {
   const phases = index.filter(d => d.domain === 'PHASE');
-  const active = index.filter(d => ['PLAN', 'WO', 'WF'].includes(d.domain) && !TERMINAL.has(d.status));
+  const work = index.filter(d => ['PLAN', 'WO', 'WF'].includes(d.domain) && !TERMINAL.has(d.status));
+  const active = work.filter(d => !isWaiting(d.status));
+  const waiting = work.filter(d => isWaiting(d.status));
   const key = d => `${d.domain}-${d.id}`;
   // PHASE 도달 = 합산 조상([PRO-27] ③) — 산술로도, plan:/parent: 선언으로도 닿으면 배선된 것이다.
   const reach = w => lineageAncestors(w.id, index, w.domain).ids;
-  const reached = new Map(active.map(w => [key(w), reach(w)]));
+  const reached = new Map(work.map(w => [key(w), reach(w)]));
+  const hits = (set, p) => set.some(w => reached.get(key(w)).has(p.id));
   const unanchored = active.filter(w => !phases.some(p => reached.get(key(w)).has(p.id))).map(key);
-  const stale = phases.filter(p => !active.some(w => reached.get(key(w)).has(p.id))).map(key);
-  return { phases: phases.length, active: active.length, unanchored, stale };
+  const stale = phases.filter(p => !hits(active, p) && !hits(waiting, p)).map(key);
+  const waitingOnly = phases.filter(p => !hits(active, p) && hits(waiting, p)).map(key);
+  return { phases: phases.length, active: active.length, waiting: waiting.length, unanchored, stale, waitingOnly };
+}
+
+const RESERVABLE = new Set(['PLAN']);                 // 1차 범위([PRO-32] §8-1) — WO 예약은 작업대 예약 절과 함께 후속
+const STARTED = new Set(['Active', 'Verifying']);     // "착수했다"의 뜻 — Draft 인 자식 WO 는 준비일 뿐이다
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+/**
+ * 예약 관측(순수) — [PRO-32] ③④⑤. 판정하지 않는다: 질문과 후보만 낸다. 상태는 사람이 바꾼다([ADR-12]).
+ *   overdue — 재검토일(`review_by`)이 지났다. 실행 예약일이 아니라 "아직 유효한 예약인가"를 다시 볼 날이다.
+ *   ready   — 착수 조건(`start_when`)에 적힌 대괄호 ID 가 1개 이상이고 **전부 종결**이다 → 착수 판단 후보.
+ *             산문 조건(계약 체결 등)은 기계가 판정하지 않는다. 색인에 없는 ID 가 섞이면 후보가 아니다.
+ *   issues  — no-start-when(무엇을 기다리는가) · bad-review-by(날짜 꼴 아님) · draft-tier(내용이 합의됐는가) ·
+ *             active-child(예약인데 아래 WO 가 착수됐다 — 예약과 착수가 어긋났다).
+ * today: 'YYYY-MM-DD'. 반환: { reserved:[{key,file,startWhen,reviewBy,overdue,ready,issues}], overdue, ready, unsupported }
+ */
+function reservations(index, today) {
+  const byKey = new Map(index.map(d => [keyOf(d), d]));
+  const reserved = [];
+  for (const d of index.filter(x => RESERVABLE.has(x.domain) && isWaiting(x.status))) {
+    const key = keyOf(d);
+    const issues = [];
+    if (!d.startWhen) issues.push({ code: 'no-start-when', msg: 'Reserved 인데 start_when 이 없다 — 무엇이 되면 시작하는가? 조건 없는 예약은 방치와 구별되지 않는다.' });
+    if (d.reviewBy && !isDate(d.reviewBy)) issues.push({ code: 'bad-review-by', msg: `review_by 가 날짜 꼴(YYYY-MM-DD)이 아니다: "${d.reviewBy}" — 재검토일을 날짜로 적거나 필드를 지워라.` });
+    if (d.tier === 'draft') issues.push({ code: 'draft-tier', msg: 'Reserved 이면서 tier: draft 다 — 내용이 합의됐는가, 아직 초안인가? 초안이면 status 는 Draft 다.' });
+    const started = index.filter(c => ['WO', 'WF'].includes(c.domain) && STARTED.has(c.status)
+      && ((c.arithmetic !== false && isDescendant(d.id, c.id)) || (c.parents || []).includes(key))).map(keyOf).sort();
+    if (started.length) issues.push({ code: 'active-child', msg: `예약된 PLAN 아래에 착수한 작업이 있다(${started.join(' ')}) — 착수했는가? 그렇다면 PLAN 을 Active 로.` });
+    const refs = [...String(d.startWhen || '').matchAll(/\[([A-Z]{2,6}-[0-9][0-9a-z-]*)\]/g)].map(m => m[1]);
+    const ready = refs.length > 0 && refs.every(r => { const t = byKey.get(r); return !!t && TERMINAL.has(t.status); });
+    const overdue = isDate(d.reviewBy) && !!today && d.reviewBy < today;
+    reserved.push({ key, file: d.file, startWhen: d.startWhen || null, reviewBy: d.reviewBy || null, overdue, ready, issues });
+  }
+  reserved.sort((a, b) => a.key.localeCompare(b.key));
+  const unsupported = index.filter(x => !RESERVABLE.has(x.domain) && isWaiting(x.status)).map(keyOf).sort();
+  return { reserved, overdue: reserved.filter(r => r.overdue).map(r => r.key), ready: reserved.filter(r => r.ready).map(r => r.key), unsupported };
+}
+
+/** 예약 질문 목록(순수) — CLARIFY 로 표면화할 한 줄씩. 범위 밖 도메인의 Reserved 도 조용히 넘기지 않는다. */
+function reservationQuestions(res) {
+  const out = [];
+  for (const r of res.reserved) for (const i of r.issues) out.push({ key: r.key, code: i.code, msg: i.msg });
+  for (const k of res.unsupported || []) out.push({ key: k, code: 'unsupported-domain', msg: 'Reserved 는 지금 PLAN 에만 쓴다([PRO-32] §8-1) — 이 문서는 대기로 취급되지 않고 작업대 활성 표에서도 빠진다. 보류 사유는 증거 칸에 적고 status 는 Draft 로.' });
+  return out;
 }
 
 /** `concern:` 오버레이 채택 관측(순수) — [PRO-04]가 승인했으나 사용 실태를 볼 계기가 없었다. */
@@ -234,6 +312,7 @@ function concernUsage(index) {
 
 // 과거·결정 라우팅(P1-A 결정 트리). find()가 첫 매칭을 반환하므로 *더 구체적인* 분기가 앞선다.
 const ROUTES = [
+  { keys: ['confirmed-collaboration', 'confirmed collaboration', '확인된 협업 선호'], destination: '.union-stack/profile/human/user_<key>.local.md', tier: 'Private (Wiki)', note: '사용자 확인 범위의 공통 협업 선호만. 결정 원본은 원래 프로젝트; projectId+문서 ID로 연결([PRO-30c]).' },
   { keys: ['ephemeral', 'session', 'progress', 'handoff', 'relay'], destination: '.union-stack/sprint/HANDOFF.md', tier: 'Wiki (volatile)', note: '다음 세션이 이어받을 휘발성 진행' },
   // 환경·머신·크로스레포 사실은 lessons *앞*에 둔다 — 둘 다 "failure/repeat"를 포함하므로 순서가 경계다([ADR-11]).
   { keys: ['environment', 'machine', 'tooling-quirk', 'toolquirk', 'cross-repo', 'crossrepo', 'preference', 'workflow-quirk'], destination: 'agent-platform cross-session memory (예: Claude Code MEMORY.md — 비커밋·사용자 전역)', tier: 'Private (off-plane)', note: '환경/크로스레포 반복 사실·선호 → 사적 메모리. 커밋 평면 아님(누설 방지). 레포 특정이면 lessons로.' },
@@ -251,4 +330,4 @@ function whereToRecord(kind) {
   return { kind, match: r ? strip(r) : null, all: ROUTES.map(strip) };
 }
 
-module.exports = { upwardFetch, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, whereToRecord, CONTEXT_DOMAINS, LOCKED, NORM_DOMAINS };
+module.exports = { upwardFetch, supersededNote, reservedNote, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, reservations, reservationQuestions, whereToRecord, CONTEXT_DOMAINS, LOCKED, TERMINAL, NORM_DOMAINS };

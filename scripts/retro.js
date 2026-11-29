@@ -36,7 +36,20 @@ const CONTRACT = {
 };
 
 const DEFAULTS = { issuance: 30, archiveDebt: 10, staleDays: 30, staleCount: 5, gcPlans: 1, planeLagDays: 30, distill: 30, ledgerKb: 30 };
-const TERMINAL = new Set(['Closed', 'Crystallized']);
+// 종결 집합의 정본은 adapter.js 한 벌([PRO-31] ③) — 무력화(Superseded)된 자식도 PLAN GC 조건에서 종결로 센다.
+const { TERMINAL_STATUS: TERMINAL } = require('./adapter');
+
+/**
+ * GC 가능 PLAN(순수) — 자식(WO·PLAN·WF)이 전부 종결인데 자신은 종결이 아닌 PLAN 의 id 목록.
+ * 자식 = 산술 자손(산술이 적용되는 문서만) ∪ `plan:`/`parent:` 로 이 PLAN 을 가리키는 문서([PRO-27] ③).
+ */
+function gcPlanIds(index) {
+  const children = index.filter(d => ['WO', 'PLAN', 'WF'].includes(d.domain));
+  return index.filter(d => d.domain === 'PLAN' && !TERMINAL.has(d.status)).filter(p => {
+    const kids = children.filter(c => c !== p && ((c.arithmetic !== false && isDescendant(p.id, c.id) && c.id !== p.id) || (c.parents || []).includes(`PLAN-${p.id}`)));
+    return kids.length > 0 && kids.every(k => TERMINAL.has(k.status));
+  }).map(p => p.id);
+}
 const PLANES = [
   { name: 'live', rel: '.union-stack/feature/live.md' },
   { name: 'gap', rel: '.union-stack/verification/derived/gap.md' },
@@ -152,11 +165,7 @@ function gather(root = path.resolve(__dirname, '..')) {
   const archiveDebt = wos.filter(w => TERMINAL.has(w.status) && !/\/archived\//.test(w.file)).length;
   const woDates = wos.map(w => dateOf(w.file)).filter(Boolean).sort();
   const latestWoDate = woDates.length ? woDates[woDates.length - 1] : null;
-  const children = index.filter(d => ['WO', 'PLAN', 'WF'].includes(d.domain));
-  const gcPlans = index.filter(d => d.domain === 'PLAN' && !TERMINAL.has(d.status)).filter(p => {
-    const kids = children.filter(c => c !== p && ((c.arithmetic !== false && isDescendant(p.id, c.id) && c.id !== p.id) || (c.parents || []).includes(`PLAN-${p.id}`)));
-    return kids.length > 0 && kids.every(k => TERMINAL.has(k.status));
-  }).map(p => p.id);
+  const gcPlans = gcPlanIds(index);
   const readIf = rel => { try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch { return ''; } };
   const planes = PLANES.map(p => ({ name: p.name, last: lastDateIn(readIf(p.rel)) }));
   const generated = GENERATED.map(p => ({ name: p.name, last: lastDateIn(readIf(p.rel)) }));
@@ -172,7 +181,7 @@ function gather(root = path.resolve(__dirname, '..')) {
   return { ...computeIndicators(input, cfg), input, prevRecord: prev ? prev.file : null };
 }
 
-/** 회차 기록 초안(순수) — frontmatter 스냅샷 + 체크리스트 8 + 후보 자리. 사람이 수행·보류를 채운다. */
+/** 회차 기록 초안(순수) — frontmatter 스냅샷 + 체크리스트 9 + 후보 자리. 사람이 수행·보류를 채운다. */
 function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
   const ymd = date.replace(/-/g, '');
   const snap = r.indicators.map(i => `snap_${i.key}: ${i.value == null ? -1 : i.value}`).join('\n');
@@ -195,9 +204,10 @@ function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
     '| 3 | 상위 축 흔적: closed_by 가 가리킨 축에 실제 행(별칭 맵 적용) | | |',
     '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행) | | |',
     '| 5 | 교훈 후보: 같은 꼴 실패 2~3회 → LSN 후보 목록(승격은 사람) | | |',
-    '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 | | |',
-    '| 7 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
-    '| 8 | 기록: 이 파일(append-only) | | |', '',
+    '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 · 등재됐으나 소급 검토가 없는 결정 → `decision-sweep`([PRO-31]) | | |',
+    '| 7 | 예약 재검토([PRO-32]): 재검토일 지난 예약 · 조건 없는 예약 · 조건이 사라진 예약 → 유지(재검토일 갱신) / 착수 / 무력화 — 판정은 사람 | | |',
+    '| 8 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
+    '| 9 | 기록: 이 파일(append-only) | | |', '',
     '## 3. 후보 목록', '', '- LSN 후보: (없음)', '- HISTORY 후보: (없음)', '- 오래된 PRO: (없음)', '',
     '## 4. 다음 회고 조건', '', `- 지표가 다시 임계를 넘을 때(\`node scripts/retro.js\`). 임계 조정은 \`adapter.json retro:\`.`, '',
   ].join('\n');
@@ -238,6 +248,6 @@ function run(argv = process.argv.slice(2)) {
   return OUTCOME.PASS;
 }
 
-module.exports = { computeIndicators, thresholds, parseSnapshot, nextLetter, renderRecord, latestRecord, gather, run, CONTRACT, DEFAULTS, TERMINAL, RETRO_RE };
+module.exports = { computeIndicators, thresholds, parseSnapshot, nextLetter, renderRecord, latestRecord, gather, gcPlanIds, run, CONTRACT, DEFAULTS, TERMINAL, RETRO_RE };
 
 if (require.main === module) process.exit(withContract(CONTRACT, argv => run(argv))());

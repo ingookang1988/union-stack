@@ -23,6 +23,9 @@ check('어답터 원장 → 불가침', classifyPath('.union-stack/archive_ledge
 check('어답터 소스 → 불가침', classifyPath('src/app.js'), null);
 check('어답터 설정 → 불가침(상류 불간섭)', classifyPath('.union-stack/adapter.json'), null);
 check('정합 앵커 매니페스트 → 불가침', classifyPath(ANCHOR_PATH), null);
+check('실제 사용자 값은 update 대상 아님', classifyPath('.union-stack/profile/human/user_example.local.md'), null);
+check('평가 문서는 update 배송 제외', classifyPath('eval/PROTOCOL.md'), null);
+check('template-guard는 review', classifyPath('.github/workflows/template-guard.yml'), 'review');
 check('스크립트 하위 디렉터리 → 불가침(1레벨만)', classifyPath('scripts/vendor/x.js'), null);
 
 // --- parseChangelogVersion: Unreleased 건너뛰고 첫 릴리스 헤딩 ---
@@ -100,6 +103,7 @@ fs.writeFileSync(path.join(tmp, ANCHOR_PATH), '{ broken json');
 check('깨진 앵커 → 빈 앵커(도구가 죽지 않는다)', readAnchor(tmp), {});
 fs.mkdirSync(path.join(tmp, 'scripts'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'scripts/health.js'), 'seeded\n');
+fs.writeFileSync(path.join(tmp, 'scripts/ship-manifest.json'), JSON.stringify({shipped:['scripts/health.js']}));
 seedAnchor(tmp, 'clone@6.0.0');
 const seeded = readAnchor(tmp);
 check('시딩된 앵커가 로컬 해시를 담는다',
@@ -148,7 +152,7 @@ check('옛 로컬 매니페스트로 상류 신규를 거르지 않는다(상류
 // --- 상류 매니페스트 부재(구버전 상류): shipped null = 규칙 폴백 + 상류 전용 제외 · 남은 사본은 FS 기준 ---
 const FB = { manifest: { shipped: null, upstreamOnly: ['scripts/eval.js', 'scripts/adopter-arm.js'], optional: [] }, localOwned: [] };
 check('shipped null: 상류 전용은 제외', classifyPath('scripts/eval.js', FB), null);
-check('shipped null: 그 외 스크립트는 규칙 폴백(sync)', classifyPath('scripts/anything.js', FB), 'sync');
+check('shipped null: 미분류 스크립트 자동 배송 금지', classifyPath('scripts/anything.js', FB), null);
 const planFb = buildPlan({ 'scripts/health.js': 'a' }, { 'scripts/health.js': 'b', 'scripts/eval.js': 'e', 'scripts/adopter-arm.js': 'n' },
   { local: { manifest: { shipped: ['scripts/health.js'], upstreamOnly: ['scripts/eval.js', 'scripts/adopter-arm.js'], optional: [] }, localOwned: [], presentUpstreamOnly: ['scripts/eval.js'] }, upstream: FB });
 check('구버전 상류에서도 전용 스크립트는 신규로 둔갑하지 않는다', planFb.newSync, []);
@@ -169,6 +173,7 @@ try {
   fs.mkdirSync(path.join(seedTmp, '.union-stack'), { recursive: true });
   fs.writeFileSync(path.join(seedTmp, 'scripts/health.js'), 'x\n');
   // run 은 __dirname 기준 root 라 CLI 는 상류를 본다 — 함수로 검증(seedAnchor 는 위에서 이미), CLI 는 상류 자신에 --seed 가 **쓰지 않게** 하기 위해 여기선 호출하지 않는다.
+  fs.writeFileSync(path.join(seedTmp, 'scripts/ship-manifest.json'), JSON.stringify({shipped:['scripts/health.js']}));
   seedAnchor(seedTmp, 'manual-test');
   const sa = JSON.parse(fs.readFileSync(path.join(seedTmp, ANCHOR_PATH), 'utf8'));
   check('seed: ref 라벨 + 로컬 해시', sa.ref === 'manual-test' && (sa.blobs['scripts/health.js'] || []).includes(gitBlobSha('x\n')), true);
@@ -215,7 +220,7 @@ try {
   fs.writeFileSync(path.join(ltTmp, 'ci/Dockerfile'), 'FROM node\n');
   fs.writeFileSync(path.join(ltTmp, 'docker-compose.harness.yml'), 'services: {}\n');
   fs.writeFileSync(path.join(ltTmp, 'scripts/health.js'), 'x\n');
-  const lt = localTemplateFiles(ltTmp, { manifest: null, localOwned: [], upstreamIgnored: [], presentUpstreamOnly: [] });
+  const lt = localTemplateFiles(ltTmp, { manifest: { shipped: ['scripts/health.js'], upstreamOnly: [] }, localOwned: [], upstreamIgnored: [], presentUpstreamOnly: [] });
   check('로컬 걷기: ci/Dockerfile · docker-compose.harness.yml 포함', ['ci/Dockerfile', 'docker-compose.harness.yml', 'scripts/health.js'].every(p => p in lt), true);
   check('로컬에 있는 컨테이너 파일은 신규가 아니다', buildPlan(lt, { 'ci/Dockerfile': gitBlobSha('FROM node\n'), 'docker-compose.harness.yml': gitBlobSha('services: {}\n') }).newSync, []);
 } finally { fs.rmSync(ltTmp, { recursive: true, force: true }); }
@@ -314,6 +319,92 @@ check('제안문: 버전별 15건 상한 + 외 N건', (() => { const p = renderP
   } finally { fs.rmSync(tmpR, { recursive: true, force: true }); }
 }
 check('제안문: 최신이면 한 줄', renderProposal({ localVer: '6.2.0', upstreamVer: '6.2.0', changelog: CLP, plan: { ...planU, changedSync: [], newSync: [], changedReview: [] }, guard: { safe: [], modified: [], unknown: [] }, held: [], migrations: [] }).trim().split('\n').length, 1);
+
+// --- [PRO-33] ② 앵커의 출처 기록 — "어느 상류에서 왔는지"를 남긴다. 옛 앵커(필드 없음)는 출처 미상으로 읽는다 ---
+{
+  const { sourceRecord, describeSource, readSource, writeAnchor: wA } = require('./template-update');
+  const { execFileSync: ex } = require('child_process');
+  const SHA = 'ABCDEF0123456789abcdef0123456789ABCDEF01';
+  check('sourceRecord: 커밋은 소문자 40자로 · 날짜 포함', sourceRecord({ commit: SHA, dirty: false, describe: 'adopt@6.0.0', date: '2026-11-29' }),
+    { commit: SHA.toLowerCase(), dirty: false, describe: 'adopt@6.0.0', recordedAt: '2026-11-29' });
+  check('sourceRecord: 커밋 꼴이 아니면 null(브랜치 이름을 커밋으로 적지 않는다)', sourceRecord({ commit: 'main', dirty: null, describe: 'manual', date: '2026-11-29' }),
+    { commit: null, dirty: null, describe: 'manual', recordedAt: '2026-11-29' });
+
+  const g = (cwd, ...a) => ex('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-src-'));
+  const dst = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-dst-'));
+  const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-plain-'));
+  try {
+    fs.mkdirSync(path.join(src, 'scripts'));
+    fs.writeFileSync(path.join(src, 'scripts/health.js'), 'v1\n');
+    g(src, 'init', '-q'); g(src, 'config', 'user.email', 't@example.invalid'); g(src, 'config', 'user.name', 't');
+    g(src, 'add', '-A'); g(src, 'commit', '-qm', 'init');
+    const head = g(src, 'rev-parse', 'HEAD').trim();
+    check('describeSource: 깨끗한 git 출처 → 커밋 · dirty false', describeSource(src), { commit: head, dirty: false });
+    fs.writeFileSync(path.join(src, 'untracked.txt'), 'x');
+    check('describeSource: 미추적 파일만으로는 dirty 가 아니다', describeSource(src), { commit: head, dirty: false });
+    fs.writeFileSync(path.join(src, 'scripts/health.js'), 'v2 — 미커밋\n');
+    check('describeSource: 추적 파일의 미커밋 변경 → dirty true', describeSource(src), { commit: head, dirty: true });
+    check('describeSource: git 이 아닌 출처 → 둘 다 null(미상)', describeSource(plain), { commit: null, dirty: null });
+    g(src, 'checkout', '-q', '--', 'scripts/health.js');
+
+    // 어답터 쪽: 출처에서 시딩하면 그 커밋이 남는다
+    fs.mkdirSync(path.join(dst, 'scripts'), { recursive: true }); fs.mkdirSync(path.join(dst, '.union-stack'), { recursive: true });
+    fs.writeFileSync(path.join(dst, 'scripts/health.js'), 'v1\n');
+    fs.writeFileSync(path.join(dst, 'scripts/ship-manifest.json'), JSON.stringify({ shipped: ['scripts/health.js'] }));
+    check('앵커 없음 → 출처 null', readSource(dst), null);
+    seedAnchor(dst, 'adopt@6.0.0', src);
+    const s1 = readSource(dst);
+    check('seedAnchor(출처 지정): 커밋 · dirty · 라벨 기록', [s1.commit, s1.dirty, s1.describe, /^\d{4}-\d{2}-\d{2}$/.test(s1.recordedAt)], [head, false, 'adopt@6.0.0', true]);
+    check('출처 기록이 기존 앵커 내용을 건드리지 않는다', Object.keys(readAnchor(dst)), ['scripts/health.js']);
+    // update 가 앵커를 다시 써도 출처는 지워지지 않는다(판정은 다음 단계의 몫 — 여기서는 보존만)
+    wA(dst, 'main', { 'scripts/health.js': gitBlobSha('v1\n') }, ['scripts/health.js']);
+    check('앵커 재기록 뒤에도 출처 보존', readSource(dst).commit, head);
+    // 출처를 모르는 시딩(사람의 단언)은 미상으로 적는다 — 추정 커밋을 지어내지 않는다
+    seedAnchor(dst, 'manual');
+    check('seedAnchor(출처 없음): 커밋 null · dirty null · 라벨만', [readSource(dst).commit, readSource(dst).dirty, readSource(dst).describe], [null, null, 'manual']);
+    // 옛 앵커(출처 필드 없음) · 깨진 값
+    fs.writeFileSync(path.join(dst, ANCHOR_PATH), JSON.stringify({ upstream: 'x/y', ref: 'clone@5.0.0', blobs: {} }));
+    check('옛 앵커(필드 없음) → null(출처 미상) · 예외 아님', readSource(dst), null);
+    fs.writeFileSync(path.join(dst, ANCHOR_PATH), JSON.stringify({ ref: 'x', blobs: {}, source: 'oops' }));
+    check('출처 값이 객체가 아니면 null', readSource(dst), null);
+  } finally { for (const d of [src, dst, plain]) fs.rmSync(d, { recursive: true, force: true }); }
+}
+
+// --- [PRO-33] ③ 조상 판정 — 버전 숫자가 같아도 "대상이 출처보다 옛것"이면 업데이트가 아니다 ---
+{
+  const { relationOf, provenanceVerdict } = require('./template-update');
+  // 비교 API(base = 출처, head = 대상)의 응답 → 관계
+  check('관계: head 가 앞 → forward', relationOf({ status: 'ahead', ahead_by: 12, behind_by: 0 }), { kind: 'forward', ahead: 12, behind: 0 });
+  check('관계: 같은 커밋 → identical', relationOf({ status: 'identical', ahead_by: 0, behind_by: 0 }), { kind: 'identical', ahead: 0, behind: 0 });
+  check('관계: head 가 뒤 → downgrade', relationOf({ status: 'behind', ahead_by: 0, behind_by: 5 }), { kind: 'downgrade', ahead: 0, behind: 5 });
+  check('관계: 갈라짐 → diverged', relationOf({ status: 'diverged', ahead_by: 3, behind_by: 2 }), { kind: 'diverged', ahead: 3, behind: 2 });
+  check('관계: 출처 커밋이 저장소에 없음 → missing', relationOf({ notFound: true }), { kind: 'missing', ahead: null, behind: null });
+  check('관계: 조회 실패 · 모르는 응답 → unavailable(통과로 위조하지 않는다)', [relationOf({ error: 'HTTP 403' }).kind, relationOf({ status: 'weird' }).kind, relationOf(null).kind], ['unavailable', 'unavailable', 'unavailable']);
+
+  const SRC = { commit: 'a'.repeat(40), dirty: false, describe: 'adopt@6.0.0', recordedAt: '2026-11-29' };
+  const v = (source, rel, opts) => { const r = provenanceVerdict(source, rel, opts); return [r.kind, r.hold]; };
+  check('판정: 정상 갱신(조상) → 보류 없음', v(SRC, { kind: 'forward', ahead: 12, behind: 0 }), ['forward', false]);
+  check('판정: 같은 커밋 → 보류 없음', v(SRC, { kind: 'identical', ahead: 0, behind: 0 }), ['identical', false]);
+  check('판정: 다운그레이드 → 보류', v(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }), ['downgrade', true]);
+  check('판정: 갈라진 이력 → 같은 보류', v(SRC, { kind: 'diverged', ahead: 3, behind: 2 }), ['diverged', true]);
+  check('판정: 출처 커밋이 상류에 없음 → 보류', v(SRC, { kind: 'missing', ahead: null, behind: null }), ['missing', true]);
+  check('판정: 관계 조회 실패 → 보류(모르면 멈춘다)', v(SRC, { kind: 'unavailable', ahead: null, behind: null }), ['unavailable', true]);
+  check('판정: 명시 플래그면 보류를 풀되 종류는 그대로', v(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }, { allowDowngrade: true }), ['downgrade', false]);
+  check('판정: 옛 앵커(출처 없음) → 미상 · 보류하지 않는다', v(null, null), ['unknown', false]);
+  check('판정: 커밋이 없는 출처 → 미상', v({ ...SRC, commit: null }, null), ['unknown', false]);
+  check('판정: dirty 출처라도 관계가 다운그레이드면 보류', v({ ...SRC, dirty: true }, { kind: 'missing', ahead: null, behind: null }), ['missing', true]);
+  check('판정: dirty 출처 + 정상 관계 → 보류 없음 · dirty 로 표시', v({ ...SRC, dirty: true }, { kind: 'forward', ahead: 2, behind: 0 }), ['dirty', false]);
+
+  const line = (source, rel, opts) => provenanceVerdict(source, rel, opts).line;
+  check('문구: 정상 갱신은 커밋 수를 말한다', /12커밋 앞/.test(line(SRC, { kind: 'forward', ahead: 12, behind: 0 })), true);
+  check('문구: 다운그레이드는 그 단어를 쓴다', /다운그레이드/.test(line(SRC, { kind: 'downgrade', ahead: 0, behind: 5 })) && /5커밋/.test(line(SRC, { kind: 'downgrade', ahead: 0, behind: 5 })), true);
+  check('문구: 출처 커밋이 없으면 미푸시·포크 가능성을 말한다', /상류 저장소에 없다/.test(line(SRC, { kind: 'missing', ahead: null, behind: null })), true);
+  const w = provenanceVerdict({ ...SRC, dirty: true }, { kind: 'forward', ahead: 2, behind: 0 }).warn;
+  check('경고: dirty · 미상은 --seed 로 확정하라고 안내', /--seed/.test(w || '') && /--seed/.test(provenanceVerdict(null, null).warn || ''), true);
+  check('경고: 보류에는 우회 플래그를 안내', /--allow-downgrade/.test(provenanceVerdict(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }).warn || ''), true);
+  check('경고: 정상 갱신에는 없다', provenanceVerdict(SRC, { kind: 'forward', ahead: 1, behind: 0 }).warn, null);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

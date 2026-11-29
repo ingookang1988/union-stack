@@ -8,6 +8,16 @@ function check(label, cond) { if (cond) pass++; else { fail++; console.error(`FA
 const GOOD = '---\nid: TOOL-99\ntitle: t\nkind: script\nimpl: x.js\n---\n# t\n\n## 용도\nx\n\n## 언제 쓰나\nx\n\n## 언제 쓰지 않나\nx\n\n## 호출\n```bash\nx\n```\n';
 
 check('건전 카드 → smell 0', findSmells(GOOD).length === 0);
+// 어답터 보고([WO-29a-13]): 접두(`up:`)는 배포 표기이지 카드 내용이 아니다 — 상한 근처 카드가 어답터로 옮겨지는 순간 bloat 가 되면 안 된다.
+{
+  const refs = Array.from({ length: 20 }, (_, i) => `[PRO-${10 + i}]`).join(' ');
+  const base = GOOD + refs + '\n';
+  const padded = base + 'x'.repeat(MAX_CHARS - base.length - 5) + '\n';          // 접두 전 상한 -4
+  const prefixed = padded.replace(/\[PRO-/g, '[up:PRO-');                         // 접두 후 +60 → 상한 초과
+  check('픽스처: 접두 전 상한 이하 · 접두 후 원문 길이는 초과', padded.length <= MAX_CHARS && prefixed.length > MAX_CHARS);
+  check('접두만으로는 bloat 가 아니다', !findSmells(prefixed).some(s => s.code === 'bloat'));
+  check('내용이 실제로 넘으면 접두와 무관하게 bloat', findSmells(prefixed + 'y'.repeat(10)).some(s => s.code === 'bloat'));
+}
 check('용도 절 없음', findSmells(GOOD.replace('## 용도', '## 목적')).some(s => s.code === 'no-purpose'));
 check('부정 스코프 없음', findSmells(GOOD.replace('## 언제 쓰지 않나', '## 기타')).some(s => s.code === 'no-negative-scope'));
 check('호출 절 없음', findSmells(GOOD.replace('## 호출', '## 사용')).some(s => s.code === 'no-invocation'));

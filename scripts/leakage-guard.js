@@ -19,7 +19,7 @@ const { withContract } = require('./gate-contract');
 const CONTRACT = {
   gate: 'Leakage Gate (leakage-guard)',
   input: '콘텐츠 디렉터리·매니페스트의 .md 전문',
-  predicate: '방법론 allowlist 소속 또는 더미 마커(example·dummy·예시·더미) 보유',
+  predicate: '공개 콘텐츠는 방법론 allowlist 또는 더미 마커 보유; Profile *.local.md/json은 Git 추적 금지',
   scope: '마커의 존재만 본다 — 실제 기밀·개인정보를 이해해서 탐지하지 않는다(마커만 붙이면 우회 가능한 트립와이어)',
   outcomes: ['PASS', 'REJECT'],
   failure_mode: '미표시 파일 목록 출력 후 REJECT(차단)',
@@ -41,6 +41,33 @@ const { files: ledgerFiles } = require('./ledger');
 // 마커 없이도 합법인 방법론 파일(명시 집합). 린터의 IGNORED와 같은 유지보수 방식.
 // 새 방법론 파일을 추가하면 여기에도 등재한다.
 const METHODOLOGY = new Set([
+  // 상류 세션 의례 설계 심의: 사용자 요청으로 기록한 방법론이며 하류 콘텐츠·개인 식별 정보 없음.
+  'MTG-30_natural_language_session_intent.md',
+  'MTG-30a_upstream_template_boundary.md',
+  'MTG-30b_shared_user_profile.md',
+  // 세 MTG에서 도출한 상류 방법론 제안. 실제 사용자 값·하류 콘텐츠 없음.
+  'PRO-30_upstream_template_shared_use_boundary.md',
+  // PRO-30 상세 작업·계약: 상류 방법론, 실제 사용자 값·하류 콘텐츠 없음.
+  'CON-30a_distribution_boundary.md',
+  'CON-30c_shared_profile.md', 'PRO-30c_profile_contract.md',
+  'PRO-30e_session_commands.md',
+  // 결정의 소급 검토 워크플로 제안(2026-11-13): 상류 방법론, 실제 사용자 값·하류 콘텐츠 없음.
+  'PRO-31_retroactive_decision_sweep.md',
+  'WO-31a-1_terminal_status_single_source.md',
+  'WO-31b-1_decision_sweep.md', 'TOOL-38_decision_sweep.md', 'WO-31c-1_superseded_warning.md',
+  'WO-31d-1_sweep_procedure_docs.md', 'WO-31e-1_sweep_backlog_health.md',
+  // PLAN 예약 상태 제안(2026-11-29): 상류 방법론, 실제 고객·계약 정보 없음.
+  // 어답터 보고(2026-11-29)에서 나온 결함 수정 WO 와 이식 출처 제안: 상류 방법론, 어답터 이름·경로·내용 없음.
+  'WO-29a-13_adopter_report_fixes.md', 'PRO-33_adopt_provenance_downgrade_guard.md',
+  'WO-33a-1_anchor_source_record.md', 'WO-33b-1_adopt_clean_source.md', 'WO-33c-1_update_ancestor_check.md', 'WO-33d-1_adopt_drop_template_bits.md', 'WO-33e-1_provenance_docs.md',
+  'PRO-32_plan_reservation.md', 'WO-32a-1_waiting_status_reserved.md',
+  'WO-32b-1_waiting_excluded_from_active.md', 'WO-32c-1_reservation_checks_health.md',
+  'WO-32d-1_reserved_context_note.md', 'WO-32e-1_reservation_guides.md',
+  'TOOL-37_profile_resolve.md',
+  'WO-30a-1_distribution_contract.md',
+  'WO-30b-1_distribution_policy.md', 'WO-30b-2_delivery_routes.md', 'WO-30b-3_boundary_verification.md',
+  'WO-30c-1_profile_contract.md', 'WO-30d-1_shared_profile.md',
+  'WO-30e-1_session_contract.md', 'WO-30e-2_session_integration.md',
   'ARCH-00_zfs_naming.md',
   // 템플릿이 실제로 배송하는 도구의 카탈로그 카드([PRO-08] — 실도구라 더미 마커 없음)
   'TOOL-02_upward_fetch.md', 'TOOL-03_blast_radius.md', 'TOOL-04_health.md',
@@ -113,7 +140,7 @@ function isSanitized(relPath, content) {
 
 function collectFiles(root) {
   const out = [];
-  CONTENT_DIRS.forEach(d => walkFiles(root, d, rel => { if (rel.endsWith('.md')) out.push(rel); }));
+  CONTENT_DIRS.forEach(d => walkFiles(root, d, rel => { if (rel.endsWith('.md') && !(rel.startsWith('.union-stack/profile/') && rel.endsWith('.local.md'))) out.push(rel); }));
   [...new Set([...ROOT_MANIFESTS, ...ledgerFiles(root)])].forEach(f => {
     if (fs.existsSync(path.join(root, f))) out.push(f);
   });
@@ -121,7 +148,8 @@ function collectFiles(root) {
 }
 
 function run(root = path.resolve(__dirname, '..')) {
-  const violations = [];
+  // Private filenames must never be tracked, even if their contents contain an example marker.
+  const violations = require('./profile-resolve').trackedPrivate(root) || [];
   for (const rel of collectFiles(root)) {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');
     if (!isSanitized(rel, content)) violations.push(rel);

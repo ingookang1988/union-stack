@@ -176,6 +176,25 @@ check('조사 제거: 증거는 → 증거 · 비목표는 → null(어간이 �
 
 // --- 어답터 C 실측 ③: statusMap 없이도 상류 어휘로 시작하는 산문 status 는 첫 토큰으로 — 로컬 어휘(Done·Complete)는 맵 없이는 그대로 ---
 check('mapStatus: 상류 어휘 머리 → 첫 토큰', mapStatus(null, 'Active — core production green') === 'Active' && mapStatus(null, 'Closed (2026-01-01)') === 'Closed');
+// [PRO-31] ③ 종결 집합의 정본은 여기 하나다 — 소비자(질의·회고·대시보드)는 이 집합 객체를 그대로 쓴다.
+{
+  const { TERMINAL_STATUS, isTerminal } = require('./adapter');
+  check('종결 집합 5종', !!TERMINAL_STATUS && ['Closed', 'Crystallized', 'Superseded', 'Rejected', 'Archived'].every(s => TERMINAL_STATUS.has(s)) && TERMINAL_STATUS.size === 5);
+  check('isTerminal: 종결·비종결·미기입', !!isTerminal && isTerminal('Superseded') && !isTerminal('Verifying') && !isTerminal(null));
+  check('종결 집합은 동결돼 있다(소비자가 늘리지 못한다)', (() => { try { TERMINAL_STATUS.add('X'); } catch { return true; } return !TERMINAL_STATUS.has('X'); })());
+  check('질의·회고·대시보드가 같은 집합 객체를 쓴다', require('./retro').TERMINAL === TERMINAL_STATUS && require('./dashboard').PHASE_TERMINAL === TERMINAL_STATUS && require('./query').TERMINAL === TERMINAL_STATUS);
+  check('mapStatus: 산문 Superseded 는 머리 토큰', mapStatus(null, 'Superseded (by ADR-63)') === 'Superseded');
+}
+// [PRO-32] ② 대기 집합 — 활성도 종결도 아닌 세 번째 묶음. 정본은 여기 하나다.
+{
+  const { WAITING_STATUS, isWaiting, TERMINAL_STATUS, isTerminal } = require('./adapter');
+  check('대기 집합 = Reserved 하나', !!WAITING_STATUS && WAITING_STATUS.size === 1 && WAITING_STATUS.has('Reserved'));
+  check('대기와 종결은 겹치지 않는다', !!WAITING_STATUS && [...WAITING_STATUS].every(s => !TERMINAL_STATUS.has(s)) && !isTerminal('Reserved'));
+  check('isWaiting: 대기·활성·종결·미기입', !!isWaiting && isWaiting('Reserved') && !isWaiting('Draft') && !isWaiting('Closed') && !isWaiting(null));
+  check('대기 집합은 동결돼 있다', (() => { try { WAITING_STATUS.add('X'); } catch { return true; } return !WAITING_STATUS.has('X'); })());
+  check('mapStatus: 산문 Reserved 는 머리 토큰', mapStatus(null, 'Reserved (계약 체결 대기)') === 'Reserved');
+  check('어답터 로컬 어휘 → Reserved 매핑이 같은 취급을 받는다', !!isWaiting && isWaiting(mapStatus({ statusMap: { Backlog: 'Reserved', '보류': 'Reserved' } }, '보류(human 확인 대기)')));
+}
 check('mapStatus: 로컬 어휘는 맵 없이 원문', mapStatus(null, 'Done (2026-01-01)') === 'Done (2026-01-01)' && mapStatus(null, 'Complete') === 'Complete');
 check('mapStatus: 맵이 있으면 맵 우선', mapStatus({ statusMap: { Active: 'Verifying' } }, 'Active — x') === 'Verifying');
 // --- 어답터 C 제안 ⑥: sectionsExclude — 토큰이 겹치지만 의미가 다른 헤딩(진행 기록·비목표)을 명시적으로 밀어낸다 ---

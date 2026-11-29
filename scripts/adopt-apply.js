@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const { RULES } = require('./adopt-map');
 const { isValidName, parse } = require('./zfs_util');
 const { walkFiles } = require('./fs_walk');
+const { classifyAsset, projectText, SEEDS } = require('./distribution-policy');
 
 const LINK_HEADING = '## 이식 원문(원래 경로 — 사람이 옮겨 적는다)';
 const IDENTITY_RE = /^\.union-stack\/project\/IDENTITY[^/]*\.md$/;
@@ -101,19 +102,22 @@ function linkSection(txt, froms) {
   return lines.join('\n');
 }
 
-/** 배송 목록: 상류 체크아웃에서 sync 범주로 분류되는 파일(스크립트는 매니페스트 열거분만 · 상류 전용 제외 · .union-stack 콘텐츠·review 제외). */
+/**
+ * 배송 목록: 상류 체크아웃에서 sync 범주로 분류되는 파일(스크립트는 매니페스트 열거분만 · 상류 전용 제외 · .union-stack 콘텐츠·review 제외).
+ * 템플릿 전용 파일(누설 가드 등)은 뺀다 — 공개 템플릿을 지키는 도구이고 adopt 는 실콘텐츠 레포로 간다([PRO-33] ④).
+ * 집합은 init --drop-template-bits 와 같다. template-update 도 이 집합을 재추가하지 않는다.
+ */
 function deliveryList(upstreamRoot) {
-  const { classifyPath } = require('./template-update');   // 지연: template-update → init → (지연) adopt-apply 순환 방지
   const { readManifest } = require('./ship-manifest');
   const ctx = { manifest: readManifest(upstreamRoot), localOwned: [], upstreamIgnored: [] };
   const out = [];
-  const record = rel => { if (classifyPath(rel, ctx) === 'sync') out.push(rel); };
-  ['scripts', '.github/workflows', 'ci'].forEach(d => walkFiles(upstreamRoot, d, record));
-  ['CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml'].forEach(f => { if (fs.existsSync(path.join(upstreamRoot, f))) record(f); });
+  const templateOnly = new Set(require('./init').TEMPLATE_BITS);
+  const record = rel => { if (!templateOnly.has(rel) && ['copy', 'project'].includes(classifyAsset(rel, ctx).adopt)) out.push(rel); };
+  ['scripts', '.github/workflows', 'ci', '.union-stack'].forEach(d => walkFiles(upstreamRoot, d, record));
+  ['AGENTS.md', 'CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml'].forEach(f => { if (fs.existsSync(path.join(upstreamRoot, f))) record(f); });
   return out.sort();
 }
 
-const same = (a, b) => { try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; } };
 const writeIfAbsent = (abs, txt) => { if (fs.existsSync(abs)) return false; fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, txt); return true; };
 
 /** file 자리의 바탕 — 없으면 init 의 리셋 템플릿(원장·HISTORY·HANDOFF), IDENTITY 는 최소 틀. */
@@ -126,21 +130,66 @@ function seedFor(rel) {
 function git(cwd, ...args) { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
 
 /**
- * 적용(얇은 IO). plan = init --adopt --out 의 JSON(사람이 고친 것). opts: { upstreamRoot, write }.
- * 반환 { code, ops, skipped, delivered, conflicts }. code 2 = 거부(git 아님·더러운 트리). 린트 결과는 보고만(적용의 성패가 아니다).
+ * 출처(상류 체크아웃)의 청결 판정(얇은 IO) — [PRO-33] ①. 반환 { git, commit, dirty:[경로], other }.
+ *   dirty = **배송될 파일** 중 출처 커밋과 다른 것: 추적 파일의 미커밋 변경 + 배송 목록에 든 미추적 파일.
+ *           이것이 있으면 "그 커밋에 없는 내용"이 어답터로 간다(실측: 미커밋 작업본에서 이식 → 갱신 도구가 다운그레이드를 제안).
+ *   other = 배송과 무관한 변경 수. 어답터에 가지 않으므로 막지 않는다(상류 개발자의 HANDOFF 수정 같은 것).
+ * git 이 아닌 출처(압축 해제본·키트)는 판정 불가 — git:false · commit:null 로 돌려주고 호출부가 "출처 미상"으로 적는다.
  */
-function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'), write = false } = {}) {
+function sourceCleanliness(upstreamRoot, delivery) {
+  const none = { git: false, commit: null, dirty: [], other: 0 };
+  const g = (...a) => execFileSync('git', ['-c', 'core.quotepath=false', ...a], { cwd: upstreamRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  try {
+    // 출처가 그 저장소의 루트일 때만 — 상위 저장소 안의 평범한 디렉터리를 git 출처로 오인하지 않는다.
+    if (fs.realpathSync(g('rev-parse', '--show-toplevel').trim()).toLowerCase() !== fs.realpathSync(upstreamRoot).toLowerCase()) return none;
+    const commit = g('rev-parse', 'HEAD').trim();
+    const want = new Set(delivery);
+    const dirty = [];
+    let other = 0;
+    for (const line of g('status', '--porcelain', '--untracked-files=all').split('\n')) {
+      if (!line.trim()) continue;
+      const p = line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '');
+      if (want.has(p)) dirty.push(p); else other++;
+    }
+    return { git: true, commit, dirty: dirty.sort(), other };
+  } catch { return none; }
+}
+
+/**
+ * 적용(얇은 IO). plan = init --adopt --out 의 JSON(사람이 고친 것). opts: { upstreamRoot, write, allowDirtySource, sourceState }.
+ * 반환 { code, ops, skipped, delivered, conflicts }. code 2 = 거부(git 아님·더러운 트리·더러운 출처). 린트 결과는 보고만(적용의 성패가 아니다).
+ * sourceState 는 출처 판정의 주입구다 — 테스트가 자기 레포의 git 상태에 좌우되지 않게 한다. 없으면 실제 git 을 읽는다.
+ */
+function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'), write = false, allowDirtySource = false, sourceState = null } = {}) {
   const rows = (planJson && Array.isArray(planJson.rows)) ? planJson.rows : [];
+  if (fs.realpathSync(target).toLowerCase() === fs.realpathSync(upstreamRoot).toLowerCase()) {
+    console.error('상류 자신은 이식 대상이 아니다'); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] };
+  }
   try { git(target, 'rev-parse', '--is-inside-work-tree'); } catch { console.error(`init --adopt --plan: ${target} 는 git 작업 트리가 아니다(이력 보존은 git mv 에 기댄다)`); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] }; }
   if (write && git(target, 'status', '--porcelain').trim()) { console.error('init --adopt --apply: 대상의 git 작업 트리가 깨끗하지 않다 — 커밋하거나 stash 한 뒤 다시(되돌릴 지점이 커밋 하나여야 한다)'); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] }; }
+
+  // 출처 청결([PRO-33] ①): 대상만 깨끗하면 되는 게 아니다 — 배송될 파일이 출처 커밋과 다르면 그 커밋에 없는 내용이 간다.
+  const delivery = deliveryList(upstreamRoot);
+  const src = sourceState || sourceCleanliness(upstreamRoot, delivery);
+  if (src.dirty.length) {
+    const what = `출처(상류 체크아웃)의 배송될 파일 ${src.dirty.length}건이 커밋되지 않았다: ${src.dirty.slice(0, 5).join(', ')}${src.dirty.length > 5 ? ' …' : ''}`;
+    if (write && !allowDirtySource) {
+      console.error(`init --adopt --apply: ${what} — 어느 커밋에도 없는 내용이 어답터로 가고, 이후 갱신 도구가 더 옛 판을 "업데이트"로 제안하게 된다. 커밋하거나 깨끗한 체크아웃에서 다시 실행하라. 의도한 것이면 --allow-dirty-source(앵커에 기록된다).`);
+      return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] };
+    }
+    console.error(`⚠ ${what} — ${write ? '--allow-dirty-source 로 진행한다. 앵커에 dirty 로 기록한다.' : '--apply 는 거부된다(--allow-dirty-source 로만 진행).'}`);
+  }
+  if (!src.git) console.error('⚠ 출처가 git 저장소가 아니다 — 출처 커밋을 알 수 없어 앵커에 "미상"으로 적는다.');
 
   const { apply: selected, skipped } = selectRows(rows);
   const exists = rel => fs.existsSync(path.join(target, rel));
   const ops = buildOps(selected, { exists });
-  const delivery = deliveryList(upstreamRoot);
   const deliverable = delivery.filter(p => !exists(p));
-  const conflicts = delivery.filter(p => exists(p) && !same(path.join(upstreamRoot, p), path.join(target, p)));
-  const guides = []; walkFiles(upstreamRoot, '.union-stack', rel => { if (/_GUIDE\.md$/.test(rel) && !exists(rel)) guides.push(rel); });
+  const ctx = { manifest: require('./ship-manifest').readManifest(upstreamRoot) };
+  const projected = p => classifyAsset(p, ctx).adopt === 'project';
+  const expected = p => projected(p) ? projectText(p, fs.readFileSync(path.join(upstreamRoot, p), 'utf8'), target) : fs.readFileSync(path.join(upstreamRoot, p), 'utf8');
+  const conflicts = delivery.filter(p => exists(p) && fs.readFileSync(path.join(target, p), 'utf8') !== expected(p));
+  const guides = deliverable.filter(p => p.endsWith('/_GUIDE.md'));
 
   const mv = ops.filter(o => o.op === 'mv'), links = ops.filter(o => o.op === 'link'), skips = ops.filter(o => o.op === 'skip'), confl = ops.filter(o => o.op === 'conflict');
   console.log(`# union-stack 이식 적용${write ? '' : '(dry-run)'} — 행 ${rows.length} · 적용 ${selected.length}(mv ${mv.length} · 링크 자리 ${links.length} · 이미 옮김 ${skips.length}${confl.length ? ` · ⚠ 자리 충돌 ${confl.length}` : ''}) · 건너뜀 ${skipped.length}\n`);
@@ -153,9 +202,9 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   if (!write) { console.log('\n(dry-run — 쓰지 않았다. 적용: 같은 명령에 --apply. 적용 뒤 `git status` 로 보고 커밋한다.)'); return { code: 0, ops, skipped, delivered: deliverable, conflicts }; }
 
   // ① 배송(복사 — 상류는 읽기만)
-  for (const p of deliverable) { const abs = path.join(target, p); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, p), abs); }
-  // ② 골격 — 상류의 모든 _GUIDE 를 같은 자리에(디렉터리가 함께 생긴다)
-  for (const g of guides) { const abs = path.join(target, g); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, g), abs); }
+  for (const p of deliverable.filter(p => !projected(p))) { const abs = path.join(target, p); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, p), abs); }
+  // ② 골격은 상류 값이 아닌 생성 원천에서, 기존 대상은 보존한다.
+  for (const p of [...SEEDS, '.union-stack/project/IDENTITY.md']) writeIfAbsent(path.join(target, p), seedFor(p));
   // ③ 옮기기 + 인덱스 스테이징(= git mv 와 같은 결과: rename 으로 잡히고 `git log --follow` 가 원 커밋에 닿는다).
   //    행마다 `git mv` 를 띄우면 Windows 에서 1행 ≈ 1초 — OSS 실측(TSC 396 행) 6분. 파일시스템 rename 뒤 `git add` 1회(경로는 stdin — 인자 길이 한계 회피).
   for (const o of mv) { fs.mkdirSync(path.dirname(path.join(target, o.to)), { recursive: true }); fs.renameSync(path.join(target, o.from), path.join(target, o.to)); }
@@ -173,10 +222,14 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   // private:true — 누설 가드는 공개 템플릿 보호용이라 실콘텐츠 레포에서는 의미가 반전된다(OSS 실측 TSC: 적용 직후 leakage FAIL 343). 공개 템플릿을 만드는 쪽이면 사람이 끈다.
   const draft = { private: true, statusMap: a.statusMap || {}, sections: a.sections || {}, localOwned: [...new Set([...(a.localOwned || []), ...conflicts])].filter(p => !shippedSet.has(p) || conflicts.includes(p)).sort() };
   writeIfAbsent(path.join(target, '.union-stack/adapter.json'), JSON.stringify(draft, null, 2) + '\n');
+  // 원문 이동과 seed 뒤 투영한다. AGENTS의 색인은 설치된 카드·대상 결정만 본다.
+  for (const p of deliverable.filter(p => projected(p) && p !== 'AGENTS.md')) writeIfAbsent(path.join(target, p), expected(p));
+  if (deliverable.includes('AGENTS.md')) writeIfAbsent(path.join(target, 'AGENTS.md'), expected('AGENTS.md'));
   // ⑥ 정합 앵커 — 배송한 파일은 정의상 상류와 동일
   const tu = require('./template-update');
   let ver = null; try { ver = tu.parseChangelogVersion(fs.readFileSync(path.join(upstreamRoot, 'CHANGELOG.md'), 'utf8')); } catch { /* 미상 */ }
-  tu.seedAnchor(target, `adopt@${ver || 'unknown'}`);
+  // 출처 커밋과 dirty 를 앵커에 남긴다([PRO-33] ②) — 갱신 도구가 "이 어답터가 어느 상류에서 왔는가"를 물을 근거.
+  tu.seedAnchor(target, `adopt@${ver || 'unknown'}`, upstreamRoot, { source: { commit: src.commit, dirty: src.git ? src.dirty.length > 0 : null } });
   console.log(`\n  ✓ 배송 ${deliverable.length} · _GUIDE ${guides.length} · git mv ${mv.length} · 링크 ${links.length} · adapter.json · 앵커 ${tu.ANCHOR_PATH}(adopt@${ver || 'unknown'})`);
   // ⑦ 린트 1회 — 보고만
   for (const [label, args] of [['zfs-linter', ['scripts/zfs-linter.js']], ['work-close --table --write', ['scripts/work-close.js', '--table', '--write']]]) {
@@ -190,4 +243,4 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   return { code: 0, ops, skipped, delivered: deliverable, conflicts };
 }
 
-module.exports = { kindOf, selectRows, buildOps, linkSection, deliveryList, apply, LINK_HEADING };
+module.exports = { kindOf, selectRows, buildOps, linkSection, deliveryList, sourceCleanliness, apply, LINK_HEADING };

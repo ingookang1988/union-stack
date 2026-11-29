@@ -31,12 +31,24 @@ function readFront(full) {
       status: g('status'), tier: tier ? tier.toLowerCase() : null,
       consumers: parseConsumers(fm[1]), concerns: parseList(fm[1], 'concern'),
       parents: parseParents(fm[1]),
+      // 무력화의 근거 결정([PRO-31] ③) — `superseded_by: ADR-63`. 판정의 **결과**로만 쓰는 필드다(선언 정본은 결정 쪽).
+      supersededBy: parseRefList(fm[1], 'superseded_by')[0] || null,
+      // 예약([PRO-32] ①) — 착수 조건(산문 한 줄 · 필수)과 재검토일(선택). 원문 그대로 싣는다: 형식·누락의 질문은 검사 몫이다.
+      startWhen: proseField(g('start_when')), reviewBy: proseField(g('review_by')),
       // 선택적 라벨 override([PRO-26] ①) — 2~16자 소문자·숫자·_-. 형식 밖은 null(label.js 가 다시 검증).
       mnemonic: (() => { const v = g('mnemonic'); return v ? v.replace(/\s+#.*$/, '').replace(/^["']|["']$/g, '').trim() : null; })(),
     };
   } catch {
-    return { status: null, tier: null, consumers: [], concerns: [], parents: [], mnemonic: null };
+    return { status: null, tier: null, consumers: [], concerns: [], parents: [], supersededBy: null, startWhen: null, reviewBy: null, mnemonic: null };
   }
+}
+
+/** frontmatter 산문 값 한 줄(순수) — 따옴표로 감쌌으면 그 안(끝 주석 무시), 아니면 끝 주석(` # …`)만 뗀다. 빈 값은 null. */
+function proseField(v) {
+  if (v == null) return null;
+  const q = String(v).match(/^(["'])(.*?)\1\s*(?:#.*)?$/);
+  const out = (q ? q[2] : String(v).replace(/\s+#.*$/, '')).trim();
+  return out || null;
 }
 
 /**
@@ -97,8 +109,40 @@ function collect(dir, root, out, cfg = null) {
     out.push({ file: rel, ...parsed, status: mapStatus(cfg, front.status), rawStatus: front.status, tier: front.tier,
       consumers: front.consumers || [], concerns: front.concerns || [],
       // 계보([PRO-27] ③): 선언 부모 + 이 ID 에 산술 상속이 적용되는가(레거시 독립 채번 구간은 false).
-      parents: front.parents || [], arithmetic: arithmeticApplies(cfg, parsed.id), mnemonic: front.mnemonic || null });
+      parents: front.parents || [], supersededBy: front.supersededBy || null,
+      startWhen: front.startWhen || null, reviewBy: front.reviewBy || null, arithmetic: arithmeticApplies(cfg, parsed.id), mnemonic: front.mnemonic || null });
   });
+}
+
+/**
+ * append-only 문서의 무력화 **파생**(순수 — index 레코드를 제자리에서 고친다) — [PRO-31] ③.
+ * 회의·분석 같은 append-only 기록은 frontmatter 를 고칠 수 없다([PRO-18]). 그래서 무력화를 문서가 아니라
+ * **결정 쪽**에 적는다: 원장 메타 행 `  - [ADR-70] supersedes: "MTG-01a, ANL-02"`. 색인이 거기서 계산하고 파일은 무수정.
+ *   · append-only 대상 → status 를 Superseded 로 보고(rawStatus 는 원문) · supersededBy · supersededDerived: true.
+ *   · 수정 가능한 문서는 파생하지 **않는다** — 그쪽의 정본은 frontmatter `status:` 하나다(둘이 되면 드리프트).
+ *     이미 frontmatter 로 무력화된 문서가 아니면 `ignored` 로 돌려줘 호출부가 표면화한다.
+ * 같은 문서를 여러 결정이 가리키면 먼저 적힌 결정이 근거로 남는다.
+ */
+function applyDerivedSupersession(index, ledgerTxt, isAppendOnly) {
+  const { metaRows } = require('./ledger');
+  const ignored = [], unresolved = [];
+  for (const { id: decision, refs } of metaRows(ledgerTxt, 'supersedes')) {
+    for (const key of refs) {
+      const hit = index.filter(d => `${d.domain}-${d.id}` === key);
+      if (!hit.length) { unresolved.push({ decision, key }); continue; }
+      for (const d of hit) {
+        if (!isAppendOnly(d.file)) {
+          if (!(d.status === 'Superseded' && d.supersededBy)) ignored.push({ decision, key });
+          continue;
+        }
+        if (d.supersededDerived) continue;
+        d.status = 'Superseded';
+        d.supersededBy = decision;
+        d.supersededDerived = true;
+      }
+    }
+  }
+  return { index, ignored, unresolved };
 }
 
 /** 레포 루트 기준 전체 ZFS 문서 인덱스를 만든다. */
@@ -106,7 +150,10 @@ function buildIndex(root = path.resolve(__dirname, '..')) {
   const out = [];
   const cfg = loadAdapter(root);
   SCAN_DIRS.forEach(d => collect(d, root, out, cfg));
+  // 늦은 require: permission-guard 가 이 모듈을 읽으므로 최상위에서 부르면 순환한다. append-only 판정의 정본은 그쪽 한 벌이다.
+  const { classify } = require('./permission-guard');
+  applyDerivedSupersession(out, require('./ledger').read(root), f => classify(f) === 'append-only');
   return out;
 }
 
-module.exports = { buildIndex, readStatus, readFront, parseConsumers, parseList, parseParents, parseRefList, SCAN_DIRS };
+module.exports = { buildIndex, applyDerivedSupersession, readStatus, readFront, parseConsumers, parseList, parseParents, parseRefList, SCAN_DIRS };

@@ -39,9 +39,9 @@ check('INF example 삭제', has('delete', '.union-stack/architecture/infra/INF-0
 check('CON-00 삭제(명시 더미)', has('delete', '.union-stack/reference/contracts/CON-00_test_infra_catalog.md'));
 check('CON-01 삭제(명시 더미)', has('delete', '.union-stack/reference/contracts/CON-01_shared_types.md'));
 // 보존
-check('_GUIDE 보존(project)', opOf('.union-stack/project/_GUIDE.md') === undefined);
-check('_GUIDE 보존(plan)', opOf('.union-stack/plan/_GUIDE.md') === undefined);
-check('ARCH-00 보존(방법론)', opOf('.union-stack/architecture/ARCH-00_zfs_naming.md') === undefined);
+check('_GUIDE 보존(project)', opOf('.union-stack/project/_GUIDE.md') === 'project');
+check('_GUIDE 보존(plan)', opOf('.union-stack/plan/_GUIDE.md') === 'project');
+check('ARCH-00 보존(방법론)', opOf('.union-stack/architecture/ARCH-00_zfs_naming.md') === 'project');
 // 매니페스트 초기화
 check('HISTORY reset', has('reset', '.union-stack/project/HISTORY.md'));
 check('live reset', has('reset', '.union-stack/feature/live.md'));
@@ -55,11 +55,11 @@ const rot = planOps({ name: 'X', slug: 'x', files: [
 const rotOp = p => rot.find(o => o.path === p)?.op;
 check('회전본 삭제', rotOp('.union-stack/archive_ledger/ADR-02_25.md') === 'delete');
 check('회전본 머리는 reset(삭제 아님)', rotOp('.union-stack/archive_ledger.md') === 'reset');
-check('회전본 디렉터리의 _GUIDE 는 보존', rotOp('.union-stack/archive_ledger/_GUIDE.md') === undefined);
+check('회전본 디렉터리의 _GUIDE 는 보존', rotOp('.union-stack/archive_ledger/_GUIDE.md') === 'project');
 // pkg
 check('pkg op', ops.some(o => o.op === 'pkg' && o.name === 'my_project' && o.version === '0.1.0'));
 // 기본은 템플릿 자산 보존
-check('기본: leakage-guard 보존', opOf('scripts/leakage-guard.js') === undefined);
+check('기본: leakage-guard 보존', opOf('scripts/leakage-guard.js') === 'hold');
 check('기본: template-guard.yml 보존', opOf('.github/workflows/template-guard.yml') === undefined);
 
 // --drop: 템플릿 자산 제거
@@ -76,8 +76,8 @@ check('drop: template-guard.yml 삭제', dropHas('.github/workflows/template-gua
   const d = planOps({ name: 'X', slug: 'x', drop: true, files: fs2, upstreamOnly: UO });
   const del = p => d.some(o => o.op === 'delete' && o.path === p && o.upstreamOnly);
   check('drop: 상류 전용 스크립트 삭제(있는 것만)', del('scripts/adopter-census.js') && del('scripts/adopter-census.test.js') && !d.some(o => o.path === 'scripts/eval.js'));
-  check('drop 없으면 상류 전용도 남긴다', !planOps({ name: 'X', slug: 'x', drop: false, files: fs2, upstreamOnly: UO }).some(o => o.upstreamOnly));
-  check('upstreamOnly 미지정(매니페스트 없음) → 현행(템플릿 비트만)', !planOps({ name: 'X', slug: 'x', drop: true, files: fs2 }).some(o => o.upstreamOnly) && planOps({ name: 'X', slug: 'x', drop: true, files: fs2 }).some(o => o.templateBit));
+  check('drop 없이도 상류 전용 제외', planOps({ name: 'X', slug: 'x', drop: false, files: fs2, upstreamOnly: UO }).some(o => o.upstreamOnly));
+  check('매니페스트 부재 시 알려진 비트 외 삭제하지 않음', !planOps({ name: 'X', slug: 'x', drop: true, files: fs2 }).some(o => o.path === 'scripts/adopter-census.js' && o.op === 'delete') && planOps({ name: 'X', slug: 'x', drop: true, files: fs2 }).some(o => o.templateBit));
   // 지운 상류 전용 도구의 카드(impl 이 상류 전용)도 지운다 — 남기면 tool-linter 가 "impl 실존 안 함" 으로 red(실측: 드롭한 사본에서 카드 4+)
   const cards = { '.union-stack/reference/tools/TOOL-30_adopter_census.md': 'scripts/adopter-census.js', '.union-stack/reference/tools/TOOL-04_health.md': 'scripts/health.js' };
   const dc = planOps({ name: 'X', slug: 'x', drop: true, files: [...fs2, ...Object.keys(cards)], upstreamOnly: UO, cardImpl: cards });
@@ -126,7 +126,15 @@ check('drop: template-guard.yml 삭제', dropHas('.github/workflows/template-gua
     check('--plan 없는 경로 → exit 2', hush(() => main(['--adopt', t, '--plan', pathA.join(t, 'nope.json')])).code === 2);
     const r = hush(() => main(['--adopt', t, '--plan', planPath]));
     check('--plan: dry-run exit 0 · 쓰기 0', r.code === 0 && git('status', '--porcelain') === '' && !fsA.existsSync(pathA.join(t, '.union-stack')));
-    const r2 = hush(() => main(['--adopt', t, '--plan', planPath, '--apply']));
+    // [PRO-33] ①: CLI 의 상류는 이 레포 자신이다. 개발 중(배송될 파일에 미커밋 변경)이면 플래그 없는 적용은 거부가 맞고,
+    // 깨끗하면(CI) 적용이 맞다 — 어느 쪽이든 단언이 성립하게 실제 출처 상태를 읽어 갈래를 탄다(평면 상태에 좌우되는 단언을 만들지 않는다).
+    const aa = require('./adopt-apply');
+    const upstreamHere = pathA.resolve(__dirname, '..');
+    const srcDirty = aa.sourceCleanliness(upstreamHere, aa.deliveryList(upstreamHere)).dirty.length > 0;
+    const first = hush(() => main(['--adopt', t, '--plan', planPath, '--apply']));
+    check('--plan --apply(플래그 없음): 출처가 더러우면 거부(exit 2 · 쓰기 0) · 깨끗하면 적용',
+      srcDirty ? (first.code === 2 && !fsA.existsSync(pathA.join(t, '.union-stack')) && git('status', '--porcelain') === '') : first.code === 0);
+    const r2 = srcDirty ? hush(() => main(['--adopt', t, '--plan', planPath, '--apply', '--allow-dirty-source'])) : first;
     check('--plan --apply: 적용(MTG 생김 · 앵커)', r2.code === 0 && fsA.readdirSync(pathA.join(t, '.union-stack/plan/meetings')).some(f => /^MTG-01_/.test(f)) && fsA.existsSync(pathA.join(t, '.union-stack/template-sync.json')));
     fsA.rmSync(planPath, { force: true });
   } finally { fsA.rmSync(t, { recursive: true, force: true }); }
@@ -141,6 +149,64 @@ check('drop: template-guard.yml 삭제', dropHas('.github/workflows/template-gua
   const all = ['.union-stack/verification/raw/receipts.md', '.union-stack/project/GRANTS.md', '.union-stack/sprint/HANDOFF.md', '.union-stack/archive_ledger.md'].map(resetTemplate).filter(Boolean);
   check('리셋 템플릿 전부: 접두 없는 상류 ID 0', all.length === 4 && all.every(t => extractRefs(t).every(r => r.external)));
   check('비-ID 대괄호는 그대로([RCPT] · 날짜)', rc.includes('[RCPT]') && rc.includes('[2026-01-01]'));
+}
+
+// [WO-30b-1] 상류 실기록과 실제 사용자 파일은 예제 이름 여부로 구별할 수 없다.
+{
+  const records = ['.union-stack/proposals/PRO-30_boundary.md', '.union-stack/sprint/WO-30a-1_contract.md',
+    '.union-stack/plan/meetings/MTG-30_intent.md', '.union-stack/project/roadmap/PHASE-02_harness.md', 'eval/RESULTS.md'];
+  const privateFile = '.union-stack/profile/human/user_example.local.md';
+  const p = planOps({ name: 'X', slug: 'x', files: [...records, privateFile] });
+  check('경계: 비-example 상류 기록·평가 제외', records.every(f => p.some(o => o.op === 'delete' && o.path === f)));
+  check('경계: 이름에 example이 있어도 실제 local 프로필 삭제 금지', !p.some(o => o.path === privateFile));
+}
+
+// Source provenance + target isolation; real git fixtures, no writes to the upstream checkout.
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const { execFileSync } = require('child_process');
+  const { copyTree } = require('./fs_walk');
+  const { main } = require('./init');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'init-boundary-'));
+  const source = path.join(base, 'source'), target = path.join(base, 'target');
+  const git = (r, ...a) => execFileSync('git', a, { cwd: r, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const quiet = fn => { const a = console.log, b = console.error; console.log = console.error = () => {}; try { return fn(); } finally { console.log = a; console.error = b; } };
+  const put = (r, p, t) => { fs.mkdirSync(path.dirname(path.join(r, p)), {recursive:true}); fs.writeFileSync(path.join(r,p),t); };
+  const setup = r => { git(r,'init','-q');git(r,'config','user.email','test@example.invalid');git(r,'config','user.name','test');git(r,'add','-A');git(r,'commit','-qm','fixture'); };
+  try {
+    put(source, 'package.json', '{"name":"union-stack","version":"6.0.0"}');
+    put(source, '.gitignore', '*.local.md\n');
+    put(source, 'scripts/ship-manifest.json', JSON.stringify({shipped:['scripts/ship-manifest.json'],upstreamOnly:[]}));
+    put(source, '.union-stack/project/IDENTITY_example.md', '# identity example');
+    put(source, '.union-stack/sprint/HANDOFF.md', '# UPSTREAM_ACTIVE_STATE');
+    put(source, '.union-stack/proposals/PRO-99_state.md', '# UPSTREAM_DECISION');
+    put(source, '.union-stack/adapter.json', '{"checks":[{"cmd":"upstream-only"}]}');
+    put(source, '.union-stack/plan/_GUIDE.md', '# guide [PRO-30]');
+    put(source, 'eval/RESULTS.md', 'UPSTREAM_MEASUREMENT');
+    put(source, 'AGENTS.md', '# Rules\n<!-- tools-index:begin -->\nOLD_TOOLS\n<!-- tools-index:end -->\n<!-- blocks-index:begin -->\nUPSTREAM_BLOCK\n<!-- blocks-index:end -->\n');
+    setup(source); copyTree(source,target);setup(target);
+    put(target,'.union-stack/profile/human/user_example.local.md','PRIVATE_SENTINEL');
+    const args = ['--name','Example','--slug','example','--source',source];
+    check('clone dry-run writes 0', quiet(()=>main(args,target)) === 0 && git(target,'status','--porcelain') === '');
+    check('same source/target refused', quiet(()=>main([...args,'--apply'],source)) === 4);
+    put(target,'.union-stack/proposals/PRO-99_state.md','# changed');
+    check('dirty target refused before reset', quiet(()=>main([...args,'--apply'],target)) === 4 && fs.readFileSync(path.join(target,'.union-stack/sprint/HANDOFF.md'),'utf8').includes('UPSTREAM_ACTIVE_STATE'));
+    git(target,'add','-A');git(target,'commit','-qm','local edit');
+    check('clean but divergent content refused', quiet(()=>main([...args,'--apply'],target)) === 4);
+    put(target,'.union-stack/proposals/PRO-99_state.md','# UPSTREAM_DECISION');git(target,'add','-A');git(target,'commit','-qm','restore');
+    check('missing source refuses apply', quiet(()=>main(['--name','X','--apply'],target)) === 4);
+    check('clean source conversion succeeds', quiet(()=>main([...args,'--apply'],target)) === 0);
+    check('upstream record and eval removed', !fs.existsSync(path.join(target,'.union-stack/proposals/PRO-99_state.md')) && !fs.existsSync(path.join(target,'eval/RESULTS.md')));
+    check('private sentinel unchanged', fs.readFileSync(path.join(target,'.union-stack/profile/human/user_example.local.md'),'utf8') === 'PRIVATE_SENTINEL');
+    check('source original untouched', git(source,'status','--porcelain') === '' && fs.existsSync(path.join(source,'eval/RESULTS.md')));
+    check('handoff and adapter seeded', !fs.readFileSync(path.join(target,'.union-stack/sprint/HANDOFF.md'),'utf8').includes('UPSTREAM_ACTIVE_STATE') && !fs.readFileSync(path.join(target,'.union-stack/adapter.json'),'utf8').includes('upstream-only'));
+    check('guide source refs projected', fs.readFileSync(path.join(target,'.union-stack/plan/_GUIDE.md'),'utf8').includes('[up:PRO-30]'));
+    check('AGENTS indexes use target only', !/UPSTREAM_BLOCK|OLD_TOOLS/.test(fs.readFileSync(path.join(target,'AGENTS.md'),'utf8')));
+    const anchor=JSON.parse(fs.readFileSync(path.join(target,'.union-stack/template-sync.json'),'utf8')).blobs;
+    check('review projections not sync anchors', !anchor['AGENTS.md'] && !anchor['.union-stack/plan/_GUIDE.md']);
+    const before=git(target,'diff');
+    check('repeat even force cannot reset initialized project', quiet(()=>main([...args,'--apply','--force'],target)) === 0 && git(target,'diff') === before);
+  } finally { fs.rmSync(base,{recursive:true,force:true}); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

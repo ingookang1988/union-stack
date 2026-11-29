@@ -74,15 +74,48 @@ try {
   const dfile = path.join(tmp, 'd.diff');
   fs.writeFileSync(dfile, DIFF);
   const cwd = path.resolve(__dirname, '..');
-  const r = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--json'], { cwd, encoding: 'utf8' });
+  // 격리 루트([ADR-65]): 가드는 활성 WO 의 `weakening:` 사유를 읽어 CLARIFY 를 PASS 로 바꾼다. 테스트가 이 레포의 평면을 그대로 읽으면
+  // 활성 WO 에 사유가 한 줄 적힌 날마다 아래 단언이 깨진다(2026-11-29 실측) — 빈 평면을 --root 로 준다.
+  const iso = path.join(tmp, 'plane');
+  fs.mkdirSync(path.join(iso, '.union-stack', 'sprint'), { recursive: true });
+  const r = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--json', '--root', iso], { cwd, encoding: 'utf8' });
   check('CLI(--diff): 예외 증가 → exit 1(REJECT)', r.status === 1 && JSON.parse(r.stdout).outcome === 'REJECT');
   fs.writeFileSync(dfile, DIFF.split('\n').filter(l => !/eslint-disable|@ts-ignore/.test(l)).join('\n').replace("+test.skip('slow'", "+test('slow'"));
-  const r2 = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile], { cwd, encoding: 'utf8' });
+  const r2 = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--root', iso], { cwd, encoding: 'utf8' });
   check('CLI(--diff): 약화 신호만 → exit 3(CLARIFY) + 질문', r2.status === 3 && /\? /.test(r2.stderr));
+  // 같은 diff 라도 그 루트의 활성 WO 에 사유가 있으면 PASS 다 — 사유는 --root 가 가리킨 평면에서 읽는다(이 레포가 아니라).
+  const withReason = path.join(tmp, 'plane-reason');
+  fs.mkdirSync(path.join(withReason, '.union-stack', 'sprint'), { recursive: true });
+  fs.writeFileSync(path.join(withReason, '.union-stack', 'sprint', 'WO-90_example.md'),
+    ['---', 'id: WO-90', 'title: (예시)', 'status: Active', 'parent: PLAN-01', 'evidence: "weakening: 느린 테스트를 통합 스위트로 옮김"', 'closed_by: []', '---', '## 목표', '## 수용 기준', '## 증거', ''].join('\n'));
+  const r2b = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--root', withReason], { cwd, encoding: 'utf8' });
+  check('CLI(--root): 그 평면의 활성 WO 사유 → exit 0 + 사유 표기', r2b.status === 0 && /사유 있음: WO-90/.test(r2b.stdout));
+  const r2c = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--root'], { cwd, encoding: 'utf8' });
+  check('CLI(--root): 값이 없으면 통과로 위조하지 않는다 → exit 3', r2c.status === 3 && /--root/.test(r2c.stderr));
   fs.writeFileSync(dfile, 'diff --git a/README.md b/README.md\nindex 1..2\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n');
-  const r3 = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile], { cwd, encoding: 'utf8' });
+  const r3 = spawnSync(process.execPath, ['scripts/weakening-guard.js', '--diff', dfile, '--root', iso], { cwd, encoding: 'utf8' });
   check('CLI(--diff): 무관한 diff → exit 0', r3.status === 0);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// --- 자기언급 오염의 파일 단위([ADR-61]): 첫 배송(전 줄 추가)과 문서 인용은 예외가 아니다 — 제외는 마커 집계뿐이다 ---
+const fileDiff = (p, head, body) => `diff --git a/${p} b/${p}\n${head}index 0..1\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n${body.join('\n')}\n`;
+const NEW = 'new file mode 100644\n';
+const MARKERS = ['+// 예외 = eslint-disable · @ts-ignore', '+const SKIP_RE = /\\b(it|test)\\.(skip|only)\\b/;', '+const EXCEPTION_RE = /eslint-disable|@ts-ignore/;'];
+{
+  const self = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.js', NEW, MARKERS) + fileDiff('scripts/weakening-guard.test.js', NEW, MARKERS)));
+  check('자기 파일의 마커 정의·픽스처는 예외·신호가 아니다', self.exceptions.net === 0 && self.signals.length === 0);
+  check('같은 내용이 다른 파일이면 센다', analyze(parseUnifiedDiff(fileDiff('scripts/other.js', NEW, MARKERS))).exceptions.net === 2);
+  check('같은 이름이 다른 경로면 센다', analyze(parseUnifiedDiff(fileDiff('src/weakening-guard.js', NEW, MARKERS))).exceptions.net === 2);
+  const del = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.test.js', 'deleted file mode 100644\n', ["-check('a', x);"])));
+  check('가드 테스트 삭제는 여전히 질문이다', del.signals.some(s => s.kind === 'test-deleted'));
+  const dec = analyze(parseUnifiedDiff(fileDiff('scripts/weakening-guard.test.js', '', ['-check(a);', '-check(b);', '+check(a);'])));
+  check('가드 테스트의 단언 순감은 여전히 질문이다', dec.signals.some(s => s.kind === 'assert-decrease'));
+  const doc = analyze(parseUnifiedDiff(fileDiff('docs/guard.md', NEW, ['+| 예 | eslint-disable · @ts-ignore |', '+test.skip(a) 를 센다'])));
+  check('문서의 마커는 예외가 아니고 skip 인용은 질문으로 남는다', doc.exceptions.net === 0 && doc.signals.some(s => s.kind === 'skip-added') && verdict(doc, noKf).outcome === 'CLARIFY');
+  const offset = analyze(parseUnifiedDiff(fileDiff('docs/guard.md', '', ['-// eslint-disable']) + fileDiff('src/a.js', '', ['+// eslint-disable-next-line'])));
+  check('문서의 마커 삭제가 코드 예외 증가를 상쇄하지 않는다', offset.exceptions.net === 1);
+  check('예외 목록 파일은 확장자와 무관하게 센다', analyze(parseUnifiedDiff(fileDiff('ci/allowlist.txt', '', ['+a', '+b']))).exceptions.net === 2);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

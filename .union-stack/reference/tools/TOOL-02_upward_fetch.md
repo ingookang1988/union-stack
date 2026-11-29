@@ -32,3 +32,5 @@ node scripts/upward-fetch.js WO-01a1-2 --sections "채택안,성공 바"  # + �
 - 조상 = **ID 산술 ∪ frontmatter 부모**(`parent:`·`plan:`, 도메인 무관 — PRO·우산 WO·중간 PLAN 도 루트)([PRO-27] ③). 선언 부모는 `← frontmatter 부모` 로 표시되고 그 조상까지 폐포로 따라간다. `adapter.json lineage.arithmeticFrom` 아래 구간은 산술을 끄고 선언 부모만 본다.
 - 계보 맥락이 **0건이면 `(없음)` 통과가 아니라 CLARIFY(exit 3)** — 기획 없는 진입인지, 부모를 frontmatter 에 선언해야 하는지 묻는다. 차단 아님.
 - `up:` 접두 ID(상류 참조, `up:PRO-27`)는 로컬 색인에서 해소하지 않고 외부 참조 INFO 로 끝낸다([PRO-27] ①).
+- **무력화 문서는 빼지 않고 표시한다**([PRO-31] ④): 맥락·LSN 행 뒤에 `⚠ superseded by [결정 ID]` 가 붙으면 그 문서는 효력이 없다 — 경위 참고용이고 현행 요구로 구현하지 않는다. `--json`·MCP `upward_fetch` 는 행마다 `superseded`·`supersededBy` 를 낸다. append-only 문서(회의·분석)의 표시는 원장 메타 행 `supersedes:` 에서 파생한다(파일 무수정).
+- **예약된 조상 PLAN 도 빼지 않고 표시한다**([PRO-32] ④): 행 뒤에 `⏸ reserved — start_when: …` 이 붙으면 그 기획은 합의됐지만 **착수 조건이 아직 안 됐다** — 그 아래 작업을 시작하기 전에 조건이 충족됐는지 사람에게 확인한다. `--json`·MCP `upward_fetch` 는 행마다 `reserved`·`startWhen`·`reviewBy` 를 낸다.

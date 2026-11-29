@@ -18,7 +18,7 @@ const { walkFiles } = require('./fs_walk');
 const { parse, parseId, isDescendant, ancestorChain } = require('./zfs_util');
 const { buildIndex } = require('./zfs_index');
 const { withContract, OUTCOME, toShellExit } = require('./gate-contract');
-const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, isTemplateRepo } = require('./adapter');
+const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, isTemplateRepo, isTerminal } = require('./adapter');
 const { prefixUpstreamRefs } = require('./ref-linter');
 const receipts = require('./receipts');
 const { labelMap, renderId } = require('./label');
@@ -209,8 +209,9 @@ function checkClosure(wo, traceTexts = {}, siblings = [], phases = [], receiptCt
   }
   const info = [];
   const others = siblings.filter(s => s.id !== wo.id);
-  if (others.length && others.every(s => s.status === 'Closed')) {
-    info.push(`부모(${wo.parent || ancestorChain(wo.id)[1] || '?'})의 자식 WO 가 모두 Closed 다 — PLAN status 전이 후보(강제 아님).`);
+  // 종결 = adapter 의 정본 집합([PRO-31] ③) — 무력화(Superseded)된 형제가 PLAN 전이 후보 판정을 막지 않는다.
+  if (others.length && others.every(s => isTerminal(s.status))) {
+    info.push(`부모(${wo.parent || ancestorChain(wo.id)[1] || '?'})의 자식 WO 가 모두 종결(Closed·Superseded 등)이다 — PLAN status 전이 후보(강제 아님).`);
   }
   if (phases.length) {
     info.push(`계보의 로드맵 ${phases.map(p => `[PHASE-${p.id}]`).join(' ')} — exit criteria 검토 후보(강제 아님, [PRO-19]).`);
@@ -273,10 +274,13 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     const issuance = wos
       .filter(w => w.malformed || ACTIVE.has(w.status))
       .flatMap(w => checkIssuance(w, index).map(i => ({ id: w.id, ...i })));
+    // 예약 검사([PRO-32] ③) — PLAN 의 Reserved 에 조건이 없거나, 예약과 착수가 어긋난 것을 같은 자리에서 묻는다(질문만).
+    const { reservations, reservationQuestions } = require('./query');
+    issuance.push(...reservationQuestions(reservations(index, new Date().toISOString().slice(0, 10))));
     const surface = () => {
       if (!issuance.length) return;
       console.error('\n[work-close] 발행 계약 미충족 (CLARIFY — 차단하지 않는다, [PRO-19]):');
-      issuance.forEach(i => console.error(`  ? WO-${i.id} ${i.code}: ${i.msg}`));
+      issuance.forEach(i => console.error(`  ? ${i.key || `WO-${i.id}`} ${i.code}: ${i.msg}`));
     };
     const nextPath = path.join(root, NEXT);
     // 손 이식 어답터엔 next.md 가 없다(어답터 C 실측: ENOENT 크래시) — --write 는 마커 블록을 가진 뷰를 만들고, 검사는 CLARIFY 로 묻는다.
