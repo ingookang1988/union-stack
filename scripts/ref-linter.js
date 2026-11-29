@@ -65,8 +65,13 @@ function extractRefs(text) {
  * 배포 접두(순수, 멱등) — 상류 문서를 어답터로 옮길 때 모든 브래킷 ID 참조에 `up:` 을 붙인다([PRO-27] ①).
  * 이미 붙은 것은 그대로, ID 꼴이 아닌 브래킷(`[TODO]`·링크)은 건드리지 않는다. CLI: scripts/upstream-prefix.js
  */
-function prefixUpstreamRefs(text) {
-  return String(text || '').replace(/\[(up:)?([A-Z]{2,6}-[0-9][0-9a-z-]*\??)\]/g, '[up:$2]');
+function prefixUpstreamRefs(text, { keep = null } = {}) {
+  // keep(배열·Set, `DOMAIN-id`): 접두하지 **않을** ID — 어답터에 사본으로 가는 문서의 자기 ID, 어답터 로컬에 있는 ID.
+  // 그것들은 상류 참조가 아니라 로컬 문서다(어답터 보고: 사본의 자기 제목이 `[up:…]` 이 되어 로컬 인용이 0 이 됐다).
+  // 이미 접두된 keep ID 는 되돌린다 — 잘못 접두된 사본을 같은 호출로 수리할 수 있고, 멱등은 유지된다.
+  const kept = keep ? new Set(keep) : null;
+  return String(text || '').replace(/\[(up:)?([A-Z]{2,6}-[0-9][0-9a-z-]*)(\??)\]/g,
+    (_, __, id, q) => (kept && kept.has(id) ? `[${id}${q}]` : `[up:${id}${q}]`));
 }
 
 /** knownSet(`DOMAIN-id`)에 없고 forward·external 도 아닌 참조만(중복 제거, 순수). */

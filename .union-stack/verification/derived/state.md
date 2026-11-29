@@ -19,3 +19,4 @@
 - 2026-11-29 [WO-32c-1]: 예약 관측이 생겼다([PRO-32] ③④⑤) — 질의의 reservations 가 예약 PLAN 마다 재검토일 지남 · 착수 판단 후보 · 질문을 내고, health 의 reservations 행(INFO)과 work-close --table 의 CLARIFY 가 그것을 쓴다. health 차원 21 → 22. WO 의 Reserved 는 범위 밖 질문으로 나온다. 예약 문서는 0건이다.
 - 2026-11-29 [WO-32d-1]: Upward Fetching 과 MCP upward_fetch 의 맥락 행이 예약 필드(reserved · startWhen · reviewBy)를 싣고, CLI 가 예약된 조상 PLAN 뒤에 착수 조건을 붙인다([PRO-32] ④). 예약 문서는 맥락에 남는다. 표시는 PLAN 에만 한다.
 - 2026-11-29 [WO-32e-1]: 예약이 가이드에 들어갔다([PRO-32] ⑥) — plan 가이드의 수명주기가 Draft → (Reserved →) Active 로 넓어졌고, 회고 체크리스트에 예약 재검토 행이 생겨 9행이 됐다(초안 생성기 포함). MIGRATION 에 statusMap 사용법. AGENTS 는 무변경. [PRO-32] 의 구현 단계 a~e 가 모두 끝났다.
+- 2026-11-29 [WO-29a-13]: 어답터 보고로 고친 것 — 접두가 문서 자신의 ID 와 함께 배송되는 카드의 ID 를 건드리지 않는다(배송 투영은 매니페스트에서 유도) · 카드 한도는 접두를 빼고 잰다 · 대시보드 절단이 빈 스팬을 만들지 않는다 · 어답터의 테스트 카탈로그 생성 블록이 로컬에 없는 ID 만 접두한다 · TOOL-25 카드에서 상류 실측 수치를 뺐다.

@@ -9,4 +9,5 @@
 | [WO-10a-1 · e6_scenario] | E6 시나리오 A/B 1사이클 (팔 2개 × 5런) | PRO-10 | Draft | 해당없음 |
 | [WO-29a-10 · scripts_union] | 하위 설치(보류) — scripts/union-stack/ 에 하네스 설치 · 루트 탐색 헬퍼 · scriptsDir 배송 매핑 — [PRO-29] ③(c) 잔여 | PRO-29 | Draft | 해당없음 |
 | [WO-29a-12 · init_adopt] | 이식기 ③ init --adopt --apply — 사람이 고친 매핑안을 git mv 로 적용 · 평면 골격 · 앵커 시딩 · 린트 1회 — [PRO-29] ③(b) | PRO-29 | Active | 있음 |
+| [WO-29a-13 · adopter_report] | 어답터 보고 결함 5건 — 접두 자기 ID · 카드 한도 계산 · 대시보드 clip · 카탈로그 참조 · 카드의 상류 수치 | PRO-29 | Active | 있음 |
 <!-- worktable:end -->

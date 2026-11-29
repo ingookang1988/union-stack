@@ -77,5 +77,5 @@ node scripts/ci.js --scan               # package.json·훅·워크플로에서 
 docker compose -f docker-compose.harness.yml run --rm harness      # 컨테이너 정본(CI 와 동일 판정)
 docker compose -f docker-compose.harness.yml run --rm adopter-arm  # 형상 팔만([TOOL-26])
 docker compose -f docker-compose.harness.yml run --rm leakage      # 누설 가드(공개 템플릿 전용)
-npm run ci:docker                                                 # 같은 것(별칭)
+npm run ci:docker                                                 # 같은 것(별칭 — 이름을 바꿔 등록했으면 그 이름)
 ```
