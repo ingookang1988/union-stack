@@ -86,7 +86,7 @@ Profile은 [CON-30c]·[TOOL-37]에 따라 읽고 reviewRequired의 의미·규�
 
 | 축 | 갱신 후보가 되는 근거 | 처리 경계 |
 |---|---|---|
-| project·roadmap·HISTORY | 목적/방향의 실제 변경, 전략 분기와 이유 | Schema 권한 및 PRO 필요 여부 확인. 가공 분기 생성 금지 |
+| project·roadmap·HISTORY | 목적/방향의 실제 변경, 전략 분기와 이유 | Schema 권한 및 PRO 필요 여부 확인. 가공 분기 생성 금지. 이전 문서를 무효로 만드는 결정이면 소급 검토([PRO-31] — `affects` 초안과 `decision-sweep` 표를 정리안에 싣고, 처분은 사람이 판정; 절차는 project 가이드) |
 | architecture·plan·계약·도메인 | 승인된 설계와 구현의 차이, 계약 변경, 새 미결 결정 | 규칙 변경은 PRO, 새 Schema 초안은 draft. 과거 MTG/ANL 수정 없이 새 기록 |
 | feature·verification·WO | 관측된 제품 상태, 수용 기준·증거·불일치 | Wiki 행 단위. Closed는 closed_by·evidence를 충족할 때만 |
 | 원장·lessons | 전술 결정, 동일 계보 반복 실패와 근거 | ADR append-only; LSN 등재 기준 유지. 한 번의 시행착오를 일반 규칙으로 승격하지 않음 |

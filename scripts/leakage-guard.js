@@ -55,7 +55,7 @@ const METHODOLOGY = new Set([
   'PRO-31_retroactive_decision_sweep.md',
   'WO-31a-1_terminal_status_single_source.md',
   'WO-31b-1_decision_sweep.md', 'TOOL-38_decision_sweep.md', 'WO-31c-1_superseded_warning.md',
-  'WO-31e-1_sweep_backlog_health.md',
+  'WO-31d-1_sweep_procedure_docs.md', 'WO-31e-1_sweep_backlog_health.md',
   'TOOL-37_profile_resolve.md',
   'WO-30a-1_distribution_contract.md',
   'WO-30b-1_distribution_policy.md', 'WO-30b-2_delivery_routes.md', 'WO-30b-3_boundary_verification.md',

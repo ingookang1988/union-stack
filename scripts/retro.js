@@ -204,7 +204,7 @@ function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
     '| 3 | 상위 축 흔적: closed_by 가 가리킨 축에 실제 행(별칭 맵 적용) | | |',
     '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행) | | |',
     '| 5 | 교훈 후보: 같은 꼴 실패 2~3회 → LSN 후보 목록(승격은 사람) | | |',
-    '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 | | |',
+    '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 · 등재됐으나 소급 검토가 없는 결정 → `decision-sweep`([PRO-31]) | | |',
     '| 7 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
     '| 8 | 기록: 이 파일(append-only) | | |', '',
     '## 3. 후보 목록', '', '- LSN 후보: (없음)', '- HISTORY 후보: (없음)', '- 오래된 PRO: (없음)', '',
