@@ -181,7 +181,7 @@ function gather(root = path.resolve(__dirname, '..')) {
   return { ...computeIndicators(input, cfg), input, prevRecord: prev ? prev.file : null };
 }
 
-/** 회차 기록 초안(순수) — frontmatter 스냅샷 + 체크리스트 8 + 후보 자리. 사람이 수행·보류를 채운다. */
+/** 회차 기록 초안(순수) — frontmatter 스냅샷 + 체크리스트 9 + 후보 자리. 사람이 수행·보류를 채운다. */
 function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
   const ymd = date.replace(/-/g, '');
   const snap = r.indicators.map(i => `snap_${i.key}: ${i.value == null ? -1 : i.value}`).join('\n');
@@ -205,8 +205,9 @@ function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
     '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행) | | |',
     '| 5 | 교훈 후보: 같은 꼴 실패 2~3회 → LSN 후보 목록(승격은 사람) | | |',
     '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 · 등재됐으나 소급 검토가 없는 결정 → `decision-sweep`([PRO-31]) | | |',
-    '| 7 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
-    '| 8 | 기록: 이 파일(append-only) | | |', '',
+    '| 7 | 예약 재검토([PRO-32]): 재검토일 지난 예약 · 조건 없는 예약 · 조건이 사라진 예약 → 유지(재검토일 갱신) / 착수 / 무력화 — 판정은 사람 | | |',
+    '| 8 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
+    '| 9 | 기록: 이 파일(append-only) | | |', '',
     '## 3. 후보 목록', '', '- LSN 후보: (없음)', '- HISTORY 후보: (없음)', '- 오래된 PRO: (없음)', '',
     '## 4. 다음 회고 조건', '', `- 지표가 다시 임계를 넘을 때(\`node scripts/retro.js\`). 임계 조정은 \`adapter.json retro:\`.`, '',
   ].join('\n');

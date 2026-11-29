@@ -104,6 +104,10 @@ This file is adopter-owned — upstream never touches it.
   upstream one by `zfs_index` and `work-close` (so locks, the worktable, health and the roadmap view all
   follow). Values not in the map pass through unchanged — nothing is enforced; the original is kept as
   `rawStatus`. (PRO-27 ②)
+  To use plan reservation (PRO-32) with your own word, map it to `Reserved`: `"statusMap": { "Backlog": "Reserved", "On hold": "Reserved" }`.
+  A reserved plan is left out of the active roadmap count, gets its own `reservations` row in `health`, and should carry
+  `start_when:` (and optionally `review_by:`). Nothing is migrated for you: `init --adopt` still drafts `backlog`/`planned`
+  as `Draft`, because whether a plan's content is agreed is your call. Reservation applies to plans, not work orders.
 - `evidenceFields: { evidence: [...], closed_by: [...] }` — local aliases for the two closure fields.
   The upstream field wins when present; aliases are tried in order.
 - `lineage.arithmeticFrom: N` — ID arithmetic (`WO-01a1-2` → `01a1` → `01a` → `01`) is applied only to IDs

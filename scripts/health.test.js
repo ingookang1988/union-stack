@@ -46,9 +46,9 @@ const nonLeakFails = g.dims.filter(d => d.status === 'FAIL' && d.name !== 'leaka
 // 어답터 평면의 FAIL(예: 자기 중복 ID 의 naming) 은 상류 테스트 실패가 아니다 — 그린 단언은 템플릿 모드에서만([ADR-30]).
 if (require('./adapter').isTemplateRepo()) check('gather 커밋 평면 게이트 그린', nonLeakFails === 0);
 else check('어답터: gather 가 전 절을 산출(판정은 어답터 몫)', g.dims.every(d => d.name && d.status));
-// 상류 자신은 adopter census 차원이 하나 더 있다([WO-29a-6]) — 어답터 팔 사본(템플릿 아님)에서는 21.
-check('gather dims 21 + 상류 전용 1 (관측 12절 포함 — test infra [PRO-21] · receipts [PRO-22] · retro due [PRO-25] · upstream [PRO-29] · adopter census [PRO-29] ② · decision sweep [PRO-31] ⑥)',
-  g.dims.length === 21 + (require('./adapter').isTemplateRepo() ? 1 : 0));
+// 상류 자신은 adopter census 차원이 하나 더 있다([WO-29a-6]) — 어답터 팔 사본(템플릿 아님)에서는 22.
+check('gather dims 22 + 상류 전용 1 (관측 13절 포함 — test infra [PRO-21] · receipts [PRO-22] · retro due [PRO-25] · upstream [PRO-29] · adopter census [PRO-29] ② · decision sweep [PRO-31] ⑥ · reservations [PRO-32] ④)',
+  g.dims.length === 22 + (require('./adapter').isTemplateRepo() ? 1 : 0));
 // 로드맵 배선 관측([PRO-19] ②) — 판정 없는 INFO. roadmap 은 Schema 라 표면화가 수단의 전부다.
 const rDim = g.dims.find(d => d.name === 'roadmap wiring');
 check('roadmap wiring 절은 INFO', rDim && rDim.status === 'INFO');
@@ -165,6 +165,31 @@ check('retro due: WARN + 사유 + Δ + 제안 안내', rtDue.status === 'WARN' &
 const rtNo = computeHealth({ index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0,
   retroInfo: { due: false, reasons: [], indicators: [{ name: '원장 크기', value: 22 }], delta: [] } }).dims.find(d => d.name === 'retro due');
 check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /사유 없음 · 원장 크기 22/.test(rtNo.value));
+// --- [PRO-32] ② 로드맵 배선 차원이 대기(예약) 수와 "대기만 내려오는 PHASE"를 따로 보인다 ---
+{
+  const hb2 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
+  const rwDim = computeHealth({ ...hb2, roadmap: { phases: 3, active: 1, waiting: 3, unanchored: [], stale: ['PHASE-07'], waitingOnly: ['PHASE-05'] } }).dims.find(d => d.name === 'roadmap wiring');
+  check('roadmap wiring: 대기 수 표기', !!rwDim && /대기 3/.test(rwDim.value) && rwDim.status === 'INFO');
+  check('roadmap wiring: 대기만 PHASE 는 정체와 구별', !!rwDim && /대기만:PHASE-05/.test(rwDim.note) && /정체:PHASE-07/.test(rwDim.note));
+  const rwOld = computeHealth({ ...hb2, roadmap: { phases: 1, active: 1, unanchored: [], stale: [] } }).dims.find(d => d.name === 'roadmap wiring');
+  check('roadmap wiring: 대기 필드 없는 입력(구버전)도 그대로', !!rwOld && !/대기/.test(rwOld.value + rwOld.note));
+}
+// --- [PRO-32] ④ reservations 차원 — 예약을 활성에서 뺀 만큼 따로 보인다. 영원히 INFO ---
+{
+  const hb3 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
+  const resInfo = { reserved: [
+    { key: 'PLAN-40', startWhen: '계약 체결 · [PLAN-41] 종결', reviewBy: '2026-01-01', overdue: true, ready: true, issues: [] },
+    { key: 'PLAN-42', startWhen: null, reviewBy: '다음 분기', overdue: false, ready: false, issues: [{ code: 'no-start-when', msg: 'm' }, { code: 'bad-review-by', msg: 'm' }] },
+  ], overdue: ['PLAN-40'], ready: ['PLAN-40'], unsupported: ['WO-50'] };
+  const full = computeHealth({ ...hb3, reservations: resInfo });
+  const rd = full.dims.find(d => d.name === 'reservations');
+  check('reservations: INFO + 계수', !!rd && rd.status === 'INFO' && /예약 2/.test(rd.value) && /재검토일 지남 1/.test(rd.value) && /조건 미기입 1/.test(rd.value) && /착수 판단 후보 1/.test(rd.value));
+  check('reservations: note 에 재검토 대상과 조건 · 후보 · 질문 · 범위 밖', !!rd && /재검토:PLAN-40\(계약 체결/.test(rd.note) && /후보:PLAN-40/.test(rd.note) && /질문:PLAN-42\(no-start-when,bad-review-by\)/.test(rd.note) && /범위 밖:WO-50/.test(rd.note));
+  check('reservations: 실패·경고 수를 바꾸지 않는다', full.fails === computeHealth(hb3).fails && full.warns === computeHealth(hb3).warns);
+  const none = computeHealth({ ...hb3, reservations: { reserved: [], overdue: [], ready: [], unsupported: [] } }).dims.find(d => d.name === 'reservations');
+  check('reservations: 예약이 없으면 "예약 없음"', !!none && none.status === 'INFO' && /예약 없음/.test(none.value));
+  check('reservations: 미수집이면 차원 없음(구버전 소비자 호환)', computeHealth(hb3).dims.every(d => d.name !== 'reservations'));
+}
 // --- [PRO-31] ⑥ decision sweep 차원 — 선언 뒤 소급 검토가 없는 결정 수. 영원히 INFO(판정이 아니라 계기판) ---
 {
   const hb = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };

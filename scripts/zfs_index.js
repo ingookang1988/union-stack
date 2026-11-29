@@ -33,12 +33,22 @@ function readFront(full) {
       parents: parseParents(fm[1]),
       // 무력화의 근거 결정([PRO-31] ③) — `superseded_by: ADR-63`. 판정의 **결과**로만 쓰는 필드다(선언 정본은 결정 쪽).
       supersededBy: parseRefList(fm[1], 'superseded_by')[0] || null,
+      // 예약([PRO-32] ①) — 착수 조건(산문 한 줄 · 필수)과 재검토일(선택). 원문 그대로 싣는다: 형식·누락의 질문은 검사 몫이다.
+      startWhen: proseField(g('start_when')), reviewBy: proseField(g('review_by')),
       // 선택적 라벨 override([PRO-26] ①) — 2~16자 소문자·숫자·_-. 형식 밖은 null(label.js 가 다시 검증).
       mnemonic: (() => { const v = g('mnemonic'); return v ? v.replace(/\s+#.*$/, '').replace(/^["']|["']$/g, '').trim() : null; })(),
     };
   } catch {
-    return { status: null, tier: null, consumers: [], concerns: [], parents: [], supersededBy: null, mnemonic: null };
+    return { status: null, tier: null, consumers: [], concerns: [], parents: [], supersededBy: null, startWhen: null, reviewBy: null, mnemonic: null };
   }
+}
+
+/** frontmatter 산문 값 한 줄(순수) — 따옴표로 감쌌으면 그 안(끝 주석 무시), 아니면 끝 주석(` # …`)만 뗀다. 빈 값은 null. */
+function proseField(v) {
+  if (v == null) return null;
+  const q = String(v).match(/^(["'])(.*?)\1\s*(?:#.*)?$/);
+  const out = (q ? q[2] : String(v).replace(/\s+#.*$/, '')).trim();
+  return out || null;
 }
 
 /**
@@ -99,7 +109,8 @@ function collect(dir, root, out, cfg = null) {
     out.push({ file: rel, ...parsed, status: mapStatus(cfg, front.status), rawStatus: front.status, tier: front.tier,
       consumers: front.consumers || [], concerns: front.concerns || [],
       // 계보([PRO-27] ③): 선언 부모 + 이 ID 에 산술 상속이 적용되는가(레거시 독립 채번 구간은 false).
-      parents: front.parents || [], supersededBy: front.supersededBy || null, arithmetic: arithmeticApplies(cfg, parsed.id), mnemonic: front.mnemonic || null });
+      parents: front.parents || [], supersededBy: front.supersededBy || null,
+      startWhen: front.startWhen || null, reviewBy: front.reviewBy || null, arithmetic: arithmeticApplies(cfg, parsed.id), mnemonic: front.mnemonic || null });
   });
 }
 

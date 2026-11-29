@@ -45,5 +45,6 @@ fills the 수행/보류 columns of the checklist:
 | 4 | PLAN GC: PLANs whose children are all terminal → Crystallized, **one batch 2a approval** (one ledger line or a GRANTS row) | human |
 | 5 | lesson candidates: the same failure shape 2–3 times (evidence `none` reasons, rework WOs) → LSN candidate list | agent lists, human promotes |
 | 6 | strategy candidates: superseded PLANs, dependency changes → HISTORY candidates; a decision already listed but never reviewed → run the retroactive review (`decision-sweep`, PRO-31) | agent lists, human decides |
-| 7 | hygiene: ledger rotation when > 30 KB (PRO-18) · PROs left Proposed too long | agent (config on/off) / human |
-| 8 | record: this file (append-only) | agent drafts, human completes |
+| 7 | reservation review (PRO-32): `Reserved` plans past `review_by`, with no `start_when`, or whose condition is gone → keep (new review date) / start / supersede | agent lists (`health` → `reservations`), human decides |
+| 8 | hygiene: ledger rotation when > 30 KB (PRO-18) · PROs left Proposed too long | agent (config on/off) / human |
+| 9 | record: this file (append-only) | agent drafts, human completes |

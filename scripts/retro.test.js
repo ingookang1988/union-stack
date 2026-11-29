@@ -47,6 +47,10 @@ check('GC PLAN ≥1 초과', computeIndicators({ ...base, gcPlans: ['07'], plane
     { domain: 'PLAN', id: '09', status: 'Superseded' }, { domain: 'WO', id: '09a-1', status: 'Closed' },
   ];
   check('GC: 자식이 Closed + Superseded 면 후보', !!gcPlanIds && gcPlanIds(gi).join() === '07');
+  // [PRO-32] ② 대기는 종결이 아니다 — 예약된 자식이 남은 PLAN 은 GC 후보가 아니다(할 일이 남았다). 불변 확인.
+  check('GC: 예약된 자식이 있으면 후보 아님', gcPlanIds([
+    { domain: 'PLAN', id: '10', status: 'Active' }, { domain: 'PLAN', id: '10a', status: 'Reserved' }, { domain: 'WO', id: '10b-1', status: 'Closed' },
+  ]).join() === '');
 }
 check('증류 정체 ≥30 초과', computeIndicators({ ...base, distillClosed: 31, planes: [] }).indicators[5].over);
 
@@ -59,7 +63,7 @@ check('nextLetter: 없으면 a · l·o 건너뜀 · k 다음 m', nextLetter([]) 
 // 기록 렌더
 const rec = renderRecord({ ...r2, input: base }, { letter: 'a', date: '2026-10-17' });
 check('기록: frontmatter 스냅샷 7 + wo_total + parent', (rec.match(/^snap_\w+: /gm) || []).length === 7 && /^wo_total: 50$/m.test(rec) && /^parent: PRO-25$/m.test(rec) && /^id: ANL-00a$/m.test(rec));
-check('기록: 체크리스트 8 · Δ 절 · 예시 아님 표식', (rec.match(/^\| [1-8] \|/gm) || []).length === 8 && rec.includes('## 1-bis. 직전 회고 대비 Δ') && rec.includes('예시 아님'));
+check('기록: 체크리스트 9([PRO-32] 예약 재검토 행 포함) · Δ 절 · 예시 아님 표식', (rec.match(/^\| [1-9] \|/gm) || []).length === 9 && /^\| 7 \| 예약 재검토/m.test(rec) && rec.includes('## 1-bis. 직전 회고 대비 Δ') && rec.includes('예시 아님'));
 check('기록: 어답터는 up:PRO-25', /^parent: up:PRO-25$/m.test(renderRecord({ ...r0, input: base }, { letter: 'b', date: '2026-10-17', parentRef: 'up:PRO-25' })));
 check('값 없는 지표는 -1 로 스냅샷(비움과 0 구별)', /^snap_issuance: -1$/m.test(renderRecord({ ...r0, input: base }, { letter: 'a', date: '2026-10-17' })));
 

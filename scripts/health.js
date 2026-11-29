@@ -23,7 +23,7 @@ const { gather: gatherBudget } = require('./context-budget');
 const receipts = require('./receipts');
 const retro = require('./retro');
 
-const { contractEdges, normEnforcement, concernUsage, roadmapWiring, NORM_DOMAINS } = require('./query');
+const { contractEdges, normEnforcement, concernUsage, roadmapWiring, reservations: computeReservations, NORM_DOMAINS } = require('./query');
 const { gather: gatherCards } = require('./tools-index');
 const { extractRefs } = require('./ref-linter');
 const { withContract } = require('./gate-contract');
@@ -89,7 +89,7 @@ function lastDateIn(txt) {
 }
 
 /** 순수 계산: 1차 지표 → 차원별 평가 리포트. (FS 비의존 → 테스트 용이) */
-function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null, sweepInfo = null }) {
+function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null, sweepInfo = null, reservations = null }) {
   const used = new Set(index.map(d => d.domain));
   const unused = domainsDefined.filter(d => !used.has(d));
   const locked = index.filter(d => LOCKED.includes(d.status));
@@ -170,10 +170,13 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
     // 로드맵 배선 관측([PRO-19] ②) — roadmap 은 Schema 라 에이전트가 되쓰지 못하므로, 죽지 않게
     // 하는 수단은 대필이 아니라 정체의 표면화다. 갱신은 신호를 본 인간이 한다.
     const bits = [`PHASE ${roadmap.phases}`, `활성 계보 ${roadmap.active}`];
+    // 대기([PRO-32] ② — Reserved)는 활성과 따로 센다. 필드가 없는 입력(구버전 소비자)은 종전 출력 그대로다.
+    if (roadmap.waiting) bits.push(`대기 ${roadmap.waiting}`);
     if (roadmap.unanchored.length) bits.push(`로드맵 무연결 ${roadmap.unanchored.length}`);
     if (roadmap.stale.length) bits.push(`무활동 PHASE ${roadmap.stale.length}`);
     dims.push({ name: 'roadmap wiring', status: 'INFO', value: bits.join(' · '),
-      note: [...roadmap.unanchored.map(k => `무연결:${k}`), ...roadmap.stale.map(k => `정체:${k}`)].join(' ') });
+      note: [...roadmap.unanchored.map(k => `무연결:${k}`), ...roadmap.stale.map(k => `정체:${k}`),
+        ...(roadmap.waitingOnly || []).map(k => `대기만:${k}`)].join(' ') });
   }
   if (testInfra) {
     // 테스트 인프라 관측([PRO-21] 3단계) — 게이트가 아니라 계기판이다. §5.5 실측(재사용 실패는
@@ -200,6 +203,21 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
     dims.push({ name: 'retro due', status: retroInfo.due ? 'WARN' : 'INFO',
       value: retroInfo.due ? `due — ${retroInfo.reasons.join(' · ')}` : `사유 없음 · ${vals}`,
       note: retroInfo.due ? vals + (retroInfo.delta && retroInfo.delta.length ? ' · Δ ' + retroInfo.delta.map(d => `${d.name} ${d.prev}→${d.now}`).join(' ') : '') + ' — 회고 제안은 HANDOFF §4 한 줄(node scripts/retro.js --proposal)' : '' });
+  }
+  if (reservations) {
+    // 예약 관측([PRO-32] ④) — 대기(Reserved)를 활성 집계에서 뺀 만큼 **따로 보이는 자리**를 준다. 안 그러면 예약이 곧 잊힘이 된다.
+    // 영원히 INFO: 재검토일이 지났는지·조건이 충족됐는지는 묻는 것이지 판정이 아니다. 상태는 사람이 바꾼다.
+    const rs = reservations.reserved || [];
+    const noCond = rs.filter(r => (r.issues || []).some(i => i.code === 'no-start-when')).length;
+    const bits = rs.length ? [`예약 ${rs.length}`] : ['예약 없음'];
+    if ((reservations.overdue || []).length) bits.push(`재검토일 지남 ${reservations.overdue.length}`);
+    if (noCond) bits.push(`조건 미기입 ${noCond}`);
+    if ((reservations.ready || []).length) bits.push(`착수 판단 후보 ${reservations.ready.length}`);
+    const cond = k => { const r = rs.find(x => x.key === k); return r && r.startWhen ? `(${r.startWhen})` : ''; };
+    dims.push({ name: 'reservations', status: 'INFO', value: bits.join(' · '),
+      note: [...(reservations.overdue || []).map(k => `재검토:${k}${cond(k)}`), ...(reservations.ready || []).map(k => `후보:${k}`),
+        ...rs.filter(r => (r.issues || []).length).map(r => `질문:${r.key}(${r.issues.map(i => i.code).join(',')})`),
+        ...(reservations.unsupported || []).map(k => `범위 밖:${k}`)].join(' ') });
   }
   if (sweepInfo) {
     // 소급 검토 관측([PRO-31] ⑥) — 결정이 `affects:` 를 선언했는데 검토 기록(그 결정을 인용하는 ANL)이 없고 대상이 아직 비종결인 수.
@@ -342,6 +360,7 @@ function gather(root = path.resolve(__dirname, '..'), opts = {}) {
     namingViolations, historyViolations, historyClarifications, leakageViolations, oversize, brokenRefs, budget,
     sync, lessons: gatherLessons(root), effect: gatherEffectSurface(root), contracts, norms, roadmap, adapter,
     testInfra: gatherTestInfra(root), receiptsInfo: gatherReceipts(root, adapter), retroInfo: gatherRetro(root), sweepInfo: gatherSweep(root),
+    reservations: computeReservations(index, opts.today || new Date().toISOString().slice(0, 10)),
     upstream: gatherUpstream(root, { refresh: !!opts.upstreamRefresh }),
     census: isTemplateRepo(root) ? { round: censusRound.latestRound(root), today: opts.today || new Date().toISOString().slice(0, 10) } : null,
   });
