@@ -82,5 +82,25 @@ if (realShards.length) {
   console.log('(회전본 없음: 회전 전 또는 어답터 — 회전 앵커 검사 건너뜀)');
 }
 
+// --- [PRO-31] 원장 메타 행의 공통 파서: `  - [ADR-N] <key>: "ID, ID"` (blocks: 와 같은 문법) ---
+{
+  const META = [
+    '- [2026-01-01][ADR-70]: 피봇.',
+    '  - [ADR-70] affects: "PLAN-01a, ARCH-02"',
+    '  - [ADR-70] supersedes: "MTG-01a, [ANL-02]"',
+    '  - [ADR-70] supersedes: "MTG-03"',
+    '```',
+    '  - [ADR-99] supersedes: "MTG-99"',
+    '```',
+    '  - 인용 `[ADR-98] supersedes: "MTG-98"` 은 표식이 아니다',
+    '  - supersedes: "MTG-55"',
+    '  - [ADR-71] supersedes: "전부"',
+  ].join('\n');
+  check('parseRefs: 쉼표·공백·브래킷 · ID 꼴만 · 중복 제거', JSON.stringify(ledger.parseRefs('PLAN-01a, [ARCH-02]  PLAN-01a 전부 up:CON-01')) === '["PLAN-01a","ARCH-02"]');
+  check('metaRows: 키별로 읽고 같은 결정은 합친다', JSON.stringify(ledger.metaRows(META, 'supersedes')) === '[{"id":"ADR-70","refs":["MTG-01a","ANL-02","MTG-03"]}]');
+  check('metaRows: 다른 키와 섞이지 않는다', JSON.stringify(ledger.metaRows(META, 'affects')) === '[{"id":"ADR-70","refs":["PLAN-01a","ARCH-02"]}]');
+  check('stripFences 는 한 벌이다(차단 색인이 같은 함수를 쓴다)', require('./blocks-index').stripFences === ledger.stripFences);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

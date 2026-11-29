@@ -9,6 +9,11 @@
 ##   Do NOT encode lifecycle in directories too (that would duplicate the fact → drift).
 ##   Crystallized is not immediate deletion. Only after every successor in the lineage is terminal and a
 ##   grace period passes does GC crystallize the decision into archive_ledger and remove the plan (GC guard).
+##   Superseded ([PRO-31]): a plan a later decision invalidates ends as `status: Superseded` + `superseded_by: <decision ID>`
+##   instead — also terminal (it satisfies the GC condition for its parent), body untouched, still loaded as context with a
+##   warning. Set it only as the judged outcome of a retroactive review (`project/_GUIDE.md`), never by inference.
+##   `meetings/` and `analytics/` are append-only, so they are superseded from the decision's side (ledger meta row
+##   `supersedes:`), not by editing the record.
 ## Scaling (optional): when active plans pile up, move Crystallized/terminal plans into `archived/`
 ##   (a one-way, inert store — no status drift since archived = removed from the active set). The active
 ##   plan/ root stays lean; archived plans keep their ZFS ID and remain indexed. See `archived/_GUIDE.md`.

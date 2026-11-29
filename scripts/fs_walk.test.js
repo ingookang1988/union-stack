@@ -47,6 +47,11 @@ try {
   check('깨진 링크 무시', !collectFiles(root, '').some(p => p.includes('dangling')));
 } catch { /* 권한 없음 */ }
 
+const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'fswalk-copy-'));
+try {
+  const { copyTree } = require('./fs_walk');
+  check('publication filter copies only explicit file', copyTree(root, copy, { includeFile: p => p === 'top.md' }) === 1 && fs.existsSync(path.join(copy,'top.md')) && !fs.existsSync(path.join(copy,'a')));
+} finally { fs.rmSync(copy, { recursive:true, force:true }); }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

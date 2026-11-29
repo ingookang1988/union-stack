@@ -47,11 +47,23 @@ function upwardFetch(id, index, domain = null) {
   const context = index
     .filter(d => declaredKeys.has(keyOf(d)) || (CONTEXT_DOMAINS.has(d.domain) && ids.has(d.id)))
     .sort((a, b) => a.domain.localeCompare(b.domain) || a.id.localeCompare(b.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic' }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, via: declaredKeys.has(keyOf(d)) ? 'frontmatter' : 'arithmetic', ...supersededFields(d) }));
   const lessons = index
     .filter(d => d.domain === 'LSN' && ids.has(d.id))
-    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null }));
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, ...supersededFields(d) }));
   return { id, chain, declared: declared.map(keyOf), context, lessons };
+}
+
+// 무력화 문서는 맥락에서 **빼지 않는다**([PRO-31] ④) — 왜 버렸는지가 가장 필요한 순간에 안 보이게 되기 때문이다.
+// 대신 행마다 표시를 실어 보낸다(경고이지 금지가 아니다 — HISTORY 등재 규율 2 와 같은 문법).
+const supersededFields = d => ({ superseded: d.status === 'Superseded', supersededBy: d.supersededBy || null });
+
+/** 무력화 안내 한 줄(순수) — CLI 가 맥락 행 뒤에 붙인다. 유효한 문서는 빈 문자열. 근거 결정이 없으면 그 사실도 드러낸다. */
+function supersededNote(d) {
+  if (!d || !d.superseded) return '';
+  return d.supersededBy
+    ? `  ⚠ superseded by [${d.supersededBy}] — 효력 없음(경위 참고용 · 현행 요구로 구현하지 말 것)`
+    : '  ⚠ superseded — 효력 없음(근거 결정 미기입: frontmatter `superseded_by:` 가 없다)';
 }
 
 /**
@@ -197,7 +209,8 @@ function normEnforcement(index, enforcers = [], planeCites = {}, docs = {}) {
 }
 
 // WO/PLAN 의 종결 상태 — roadmapWiring 이 "활성"을 거를 때 쓴다(frontmatter status 가 정본).
-const TERMINAL = new Set(['Closed', 'Crystallized']);
+// 정본은 adapter.js 한 벌([PRO-31] ③) — 여기서 다시 정의하지 않는다.
+const { TERMINAL_STATUS: TERMINAL } = require('./adapter');
 
 /**
  * 로드맵 배선 관측(순수) — [PRO-19] ②. 판정·점수 없음([PRO-11] §4 측도 금지).
@@ -234,6 +247,7 @@ function concernUsage(index) {
 
 // 과거·결정 라우팅(P1-A 결정 트리). find()가 첫 매칭을 반환하므로 *더 구체적인* 분기가 앞선다.
 const ROUTES = [
+  { keys: ['confirmed-collaboration', 'confirmed collaboration', '확인된 협업 선호'], destination: '.union-stack/profile/human/user_<key>.local.md', tier: 'Private (Wiki)', note: '사용자 확인 범위의 공통 협업 선호만. 결정 원본은 원래 프로젝트; projectId+문서 ID로 연결([PRO-30c]).' },
   { keys: ['ephemeral', 'session', 'progress', 'handoff', 'relay'], destination: '.union-stack/sprint/HANDOFF.md', tier: 'Wiki (volatile)', note: '다음 세션이 이어받을 휘발성 진행' },
   // 환경·머신·크로스레포 사실은 lessons *앞*에 둔다 — 둘 다 "failure/repeat"를 포함하므로 순서가 경계다([ADR-11]).
   { keys: ['environment', 'machine', 'tooling-quirk', 'toolquirk', 'cross-repo', 'crossrepo', 'preference', 'workflow-quirk'], destination: 'agent-platform cross-session memory (예: Claude Code MEMORY.md — 비커밋·사용자 전역)', tier: 'Private (off-plane)', note: '환경/크로스레포 반복 사실·선호 → 사적 메모리. 커밋 평면 아님(누설 방지). 레포 특정이면 lessons로.' },
@@ -251,4 +265,4 @@ function whereToRecord(kind) {
   return { kind, match: r ? strip(r) : null, all: ROUTES.map(strip) };
 }
 
-module.exports = { upwardFetch, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, whereToRecord, CONTEXT_DOMAINS, LOCKED, NORM_DOMAINS };
+module.exports = { upwardFetch, supersededNote, lineageAncestors, fetchOutcome, blastRadius, contractEdges, normEnforcement, concernUsage, roadmapWiring, whereToRecord, CONTEXT_DOMAINS, LOCKED, TERMINAL, NORM_DOMAINS };

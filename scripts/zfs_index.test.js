@@ -70,6 +70,19 @@ try {
   check('원문은 rawStatus 에 보존', mapped.rawStatus === 'Done');
 } finally { fs.rmSync(tmp2, { recursive: true, force: true }); }
 
+// --- [PRO-31] ③ 무력화 어휘: status: Superseded + superseded_by: <결정 ID> 를 색인이 읽는다 ---
+const tmpSup = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsidx-sup-'));
+try {
+  const wSup = (rel, s) => { const p = path.join(tmpSup, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
+  wSup('.union-stack/plan/PLAN-08a_x.md', '---\nstatus: Superseded (피봇)\nsuperseded_by: "[ADR-63]"  # 결정\n---\n# (예시)\n');
+  wSup('.union-stack/plan/PLAN-08b_y.md', '---\nstatus: Active\n---\n# (예시)\n본문의 superseded_by: ADR-01 은 frontmatter 가 아니다\n');
+  const idxSup = buildIndex(tmpSup);
+  const sup = idxSup.find(d => d.id === '08a'), live = idxSup.find(d => d.id === '08b');
+  check('산문 status 의 머리 Superseded 를 읽는다', sup.status === 'Superseded' && sup.rawStatus === 'Superseded (피봇)');
+  check('superseded_by → supersededBy(따옴표·브래킷·주석 벗김)', sup.supersededBy === 'ADR-63');
+  check('필드 없으면 null · 본문 언급은 무시', live.supersededBy === null);
+} finally { fs.rmSync(tmpSup, { recursive: true, force: true }); }
+
 // --- [PRO-27] ③ frontmatter 부모(parent:·plan:)가 색인 레코드 parents 로, 산술 플래그는 adapter lineage 로 ---
 const { parseParents } = require('./zfs_index');
 check('parent 스칼라', JSON.stringify(parseParents('parent: PRO-27')) === '["PRO-27"]');
@@ -101,6 +114,42 @@ try {
   check('mnemonic 파싱(끝 주석 제거)', im.find(d => d.id === '07').mnemonic === 'auth');
   check('mnemonic 없으면 null', im.find(d => d.id === '08').mnemonic === null);
 } finally { fs.rmSync(tmpM, { recursive: true, force: true }); }
+
+// --- [PRO-31] ③ append-only 문서의 무력화는 파생이다: 결정의 원장 메타 행 supersedes: 에서 색인이 계산하고 파일은 무수정 ---
+{
+  const { applyDerivedSupersession } = require('./zfs_index');
+  const mk = (file, domain, id, status, extra = {}) => ({ file, domain, id, status, rawStatus: status, supersededBy: null, ...extra });
+  const idx = [
+    mk('.union-stack/plan/meetings/MTG-01a_x.md', 'MTG', '01a', 'Logged'),
+    mk('.union-stack/plan/analytics/ANL-02_x.md', 'ANL', '02', 'Logged'),
+    mk('.union-stack/plan/PLAN-01a_x.md', 'PLAN', '01a', 'Active'),
+    mk('.union-stack/plan/PLAN-05_x.md', 'PLAN', '05', 'Superseded', { supersededBy: 'ADR-70' }),
+    mk('.union-stack/plan/meetings/MTG-09_x.md', 'MTG', '09', 'Logged'),
+  ];
+  const led = '- [2026-01-01][ADR-70]: 피봇.\n  - [ADR-70] supersedes: "MTG-01a, ANL-02, PLAN-01a, PLAN-05, MTG-77"\n';
+  const isAO = f => /\/plan\/(meetings|analytics)\//.test(f);
+  const res = applyDerivedSupersession(idx, led, isAO);
+  const get = k => idx.find(d => `${d.domain}-${d.id}` === k);
+  check('append-only 대상 → Superseded + 근거 결정 + 파생 표시', get('MTG-01a').status === 'Superseded' && get('MTG-01a').supersededBy === 'ADR-70' && get('MTG-01a').supersededDerived === true);
+  check('원문 상태는 rawStatus 에 남는다', get('ANL-02').rawStatus === 'Logged' && get('ANL-02').status === 'Superseded');
+  check('수정 가능한 문서는 파생하지 않는다(정본은 frontmatter)', get('PLAN-01a').status === 'Active' && get('PLAN-01a').supersededBy === null);
+  check('선언에 없는 문서는 그대로', get('MTG-09').status === 'Logged' && !get('MTG-09').supersededDerived);
+  check('무시된 대상을 돌려준다(frontmatter 에 적어야 할 문서 · 이미 적힌 건 제외)', JSON.stringify(res.ignored) === '[{"decision":"ADR-70","key":"PLAN-01a"}]');
+  check('색인에 없는 대상을 돌려준다', JSON.stringify(res.unresolved) === '[{"decision":"ADR-70","key":"MTG-77"}]');
+
+  const tmpD = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsidx-derived-'));
+  try {
+    const wd = (rel, s) => { const p = path.join(tmpD, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
+    const mtg = '---\nstatus: Logged\n---\n# (예시) 회의\n';
+    wd('.union-stack/plan/meetings/MTG-01a_x.md', mtg);
+    wd('.union-stack/plan/PLAN-01a_x.md', '---\nstatus: Active\n---\n# (예시)\n');
+    wd('.union-stack/archive_ledger.md', '# (예시)\n- [2026-01-01][ADR-70]: 피봇.\n  - [ADR-70] supersedes: "MTG-01a, PLAN-01a"\n');
+    const bi = buildIndex(tmpD);
+    const m = bi.find(d => d.domain === 'MTG'), p = bi.find(d => d.domain === 'PLAN');
+    check('buildIndex 가 파생을 적용한다', m.status === 'Superseded' && m.supersededBy === 'ADR-70' && m.supersededDerived === true && p.status === 'Active');
+    check('파일은 무수정', fs.readFileSync(path.join(tmpD, '.union-stack/plan/meetings/MTG-01a_x.md'), 'utf8') === mtg);
+  } finally { fs.rmSync(tmpD, { recursive: true, force: true }); }
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

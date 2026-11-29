@@ -18,7 +18,7 @@ const { walkFiles } = require('./fs_walk');
 const { parse, parseId, isDescendant, ancestorChain } = require('./zfs_util');
 const { buildIndex } = require('./zfs_index');
 const { withContract, OUTCOME, toShellExit } = require('./gate-contract');
-const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, isTemplateRepo } = require('./adapter');
+const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, isTemplateRepo, isTerminal } = require('./adapter');
 const { prefixUpstreamRefs } = require('./ref-linter');
 const receipts = require('./receipts');
 const { labelMap, renderId } = require('./label');
@@ -209,8 +209,9 @@ function checkClosure(wo, traceTexts = {}, siblings = [], phases = [], receiptCt
   }
   const info = [];
   const others = siblings.filter(s => s.id !== wo.id);
-  if (others.length && others.every(s => s.status === 'Closed')) {
-    info.push(`부모(${wo.parent || ancestorChain(wo.id)[1] || '?'})의 자식 WO 가 모두 Closed 다 — PLAN status 전이 후보(강제 아님).`);
+  // 종결 = adapter 의 정본 집합([PRO-31] ③) — 무력화(Superseded)된 형제가 PLAN 전이 후보 판정을 막지 않는다.
+  if (others.length && others.every(s => isTerminal(s.status))) {
+    info.push(`부모(${wo.parent || ancestorChain(wo.id)[1] || '?'})의 자식 WO 가 모두 종결(Closed·Superseded 등)이다 — PLAN status 전이 후보(강제 아님).`);
   }
   if (phases.length) {
     info.push(`계보의 로드맵 ${phases.map(p => `[PHASE-${p.id}]`).join(' ')} — exit criteria 검토 후보(강제 아님, [PRO-19]).`);

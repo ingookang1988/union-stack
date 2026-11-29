@@ -23,6 +23,9 @@ check('어답터 원장 → 불가침', classifyPath('.union-stack/archive_ledge
 check('어답터 소스 → 불가침', classifyPath('src/app.js'), null);
 check('어답터 설정 → 불가침(상류 불간섭)', classifyPath('.union-stack/adapter.json'), null);
 check('정합 앵커 매니페스트 → 불가침', classifyPath(ANCHOR_PATH), null);
+check('실제 사용자 값은 update 대상 아님', classifyPath('.union-stack/profile/human/user_example.local.md'), null);
+check('평가 문서는 update 배송 제외', classifyPath('eval/PROTOCOL.md'), null);
+check('template-guard는 review', classifyPath('.github/workflows/template-guard.yml'), 'review');
 check('스크립트 하위 디렉터리 → 불가침(1레벨만)', classifyPath('scripts/vendor/x.js'), null);
 
 // --- parseChangelogVersion: Unreleased 건너뛰고 첫 릴리스 헤딩 ---
@@ -100,6 +103,7 @@ fs.writeFileSync(path.join(tmp, ANCHOR_PATH), '{ broken json');
 check('깨진 앵커 → 빈 앵커(도구가 죽지 않는다)', readAnchor(tmp), {});
 fs.mkdirSync(path.join(tmp, 'scripts'), { recursive: true });
 fs.writeFileSync(path.join(tmp, 'scripts/health.js'), 'seeded\n');
+fs.writeFileSync(path.join(tmp, 'scripts/ship-manifest.json'), JSON.stringify({shipped:['scripts/health.js']}));
 seedAnchor(tmp, 'clone@6.0.0');
 const seeded = readAnchor(tmp);
 check('시딩된 앵커가 로컬 해시를 담는다',
@@ -148,7 +152,7 @@ check('옛 로컬 매니페스트로 상류 신규를 거르지 않는다(상류
 // --- 상류 매니페스트 부재(구버전 상류): shipped null = 규칙 폴백 + 상류 전용 제외 · 남은 사본은 FS 기준 ---
 const FB = { manifest: { shipped: null, upstreamOnly: ['scripts/eval.js', 'scripts/adopter-arm.js'], optional: [] }, localOwned: [] };
 check('shipped null: 상류 전용은 제외', classifyPath('scripts/eval.js', FB), null);
-check('shipped null: 그 외 스크립트는 규칙 폴백(sync)', classifyPath('scripts/anything.js', FB), 'sync');
+check('shipped null: 미분류 스크립트 자동 배송 금지', classifyPath('scripts/anything.js', FB), null);
 const planFb = buildPlan({ 'scripts/health.js': 'a' }, { 'scripts/health.js': 'b', 'scripts/eval.js': 'e', 'scripts/adopter-arm.js': 'n' },
   { local: { manifest: { shipped: ['scripts/health.js'], upstreamOnly: ['scripts/eval.js', 'scripts/adopter-arm.js'], optional: [] }, localOwned: [], presentUpstreamOnly: ['scripts/eval.js'] }, upstream: FB });
 check('구버전 상류에서도 전용 스크립트는 신규로 둔갑하지 않는다', planFb.newSync, []);
@@ -169,6 +173,7 @@ try {
   fs.mkdirSync(path.join(seedTmp, '.union-stack'), { recursive: true });
   fs.writeFileSync(path.join(seedTmp, 'scripts/health.js'), 'x\n');
   // run 은 __dirname 기준 root 라 CLI 는 상류를 본다 — 함수로 검증(seedAnchor 는 위에서 이미), CLI 는 상류 자신에 --seed 가 **쓰지 않게** 하기 위해 여기선 호출하지 않는다.
+  fs.writeFileSync(path.join(seedTmp, 'scripts/ship-manifest.json'), JSON.stringify({shipped:['scripts/health.js']}));
   seedAnchor(seedTmp, 'manual-test');
   const sa = JSON.parse(fs.readFileSync(path.join(seedTmp, ANCHOR_PATH), 'utf8'));
   check('seed: ref 라벨 + 로컬 해시', sa.ref === 'manual-test' && (sa.blobs['scripts/health.js'] || []).includes(gitBlobSha('x\n')), true);
@@ -215,7 +220,7 @@ try {
   fs.writeFileSync(path.join(ltTmp, 'ci/Dockerfile'), 'FROM node\n');
   fs.writeFileSync(path.join(ltTmp, 'docker-compose.harness.yml'), 'services: {}\n');
   fs.writeFileSync(path.join(ltTmp, 'scripts/health.js'), 'x\n');
-  const lt = localTemplateFiles(ltTmp, { manifest: null, localOwned: [], upstreamIgnored: [], presentUpstreamOnly: [] });
+  const lt = localTemplateFiles(ltTmp, { manifest: { shipped: ['scripts/health.js'], upstreamOnly: [] }, localOwned: [], upstreamIgnored: [], presentUpstreamOnly: [] });
   check('로컬 걷기: ci/Dockerfile · docker-compose.harness.yml 포함', ['ci/Dockerfile', 'docker-compose.harness.yml', 'scripts/health.js'].every(p => p in lt), true);
   check('로컬에 있는 컨테이너 파일은 신규가 아니다', buildPlan(lt, { 'ci/Dockerfile': gitBlobSha('FROM node\n'), 'docker-compose.harness.yml': gitBlobSha('services: {}\n') }).newSync, []);
 } finally { fs.rmSync(ltTmp, { recursive: true, force: true }); }

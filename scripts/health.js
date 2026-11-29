@@ -89,7 +89,7 @@ function lastDateIn(txt) {
 }
 
 /** 순수 계산: 1차 지표 → 차원별 평가 리포트. (FS 비의존 → 테스트 용이) */
-function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null }) {
+function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null, sweepInfo = null }) {
   const used = new Set(index.map(d => d.domain));
   const unused = domainsDefined.filter(d => !used.has(d));
   const locked = index.filter(d => LOCKED.includes(d.status));
@@ -200,6 +200,15 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
     dims.push({ name: 'retro due', status: retroInfo.due ? 'WARN' : 'INFO',
       value: retroInfo.due ? `due — ${retroInfo.reasons.join(' · ')}` : `사유 없음 · ${vals}`,
       note: retroInfo.due ? vals + (retroInfo.delta && retroInfo.delta.length ? ' · Δ ' + retroInfo.delta.map(d => `${d.name} ${d.prev}→${d.now}`).join(' ') : '') + ' — 회고 제안은 HANDOFF §4 한 줄(node scripts/retro.js --proposal)' : '' });
+  }
+  if (sweepInfo) {
+    // 소급 검토 관측([PRO-31] ⑥) — 결정이 `affects:` 를 선언했는데 검토 기록(그 결정을 인용하는 ANL)이 없고 대상이 아직 비종결인 수.
+    // 영원히 INFO: 선언 유무와 검토 시점은 사람의 판단이지 결함이 아니다. 선언 부재는 0 이 아니라 무기입이다([ADR-28]).
+    const un = (sweepInfo.unresolved || []).map(u => `미해소 ${u.id}(${u.missing.join(' ')})`);
+    dims.push({ name: 'decision sweep', status: 'INFO',
+      value: sweepInfo.declared ? `선언 ${sweepInfo.declared} · 미검토 ${sweepInfo.pending.length}` : '선언 무기입',
+      note: [...sweepInfo.pending.map(p => `${p.id}(비종결 ${p.open.join(' ')})`), ...un].join(' ')
+        + (sweepInfo.pending.length ? ' — 검토 표: node scripts/decision-sweep.js <결정 ID>' : '') });
   }
   if (upstream) {
     // 하류 제안 고리([PRO-29] ①(a)) — 상류 새 버전을 명령 없이 보인다. 영원히 INFO: 업데이트 유무는 결함이 아니고, 적용은 사람이 제안문을 보고 정한다([ADR-12]).
@@ -332,12 +341,17 @@ function gather(root = path.resolve(__dirname, '..'), opts = {}) {
     index, domainsDefined: [...VALID_DOMAINS], guideCount: countGuides(root),
     namingViolations, historyViolations, historyClarifications, leakageViolations, oversize, brokenRefs, budget,
     sync, lessons: gatherLessons(root), effect: gatherEffectSurface(root), contracts, norms, roadmap, adapter,
-    testInfra: gatherTestInfra(root), receiptsInfo: gatherReceipts(root, adapter), retroInfo: gatherRetro(root),
+    testInfra: gatherTestInfra(root), receiptsInfo: gatherReceipts(root, adapter), retroInfo: gatherRetro(root), sweepInfo: gatherSweep(root),
     upstream: gatherUpstream(root, { refresh: !!opts.upstreamRefresh }),
     census: isTemplateRepo(root) ? { round: censusRound.latestRound(root), today: opts.today || new Date().toISOString().slice(0, 10) } : null,
   });
   // 판정(dims) 외에 원자료도 함께 낸다 — 대시보드가 같은 수집을 두 번 하지 않도록(합성 원칙).
   return { ...r, sizes, sizeCapKb: SIZE_CAP_KB, sync, contracts, norms, roadmap, adapter, concerns: concernUsage(index) };
+}
+
+/** 미검토 결정 수집([PRO-31] ⑥) — decision-sweep 의 얇은 래퍼. 고장·미배송은 null 로(점수표가 통째로 죽지 않게 — [ADR-28]). */
+function gatherSweep(root) {
+  try { return require('./decision-sweep').gatherBacklog(root); } catch { return null; }
 }
 
 /** 회고 트리거 수집([PRO-25] ①) — retro.gather 의 얇은 래퍼. 고장은 null 로(점수표가 통째로 죽지 않게 — [ADR-28]). */

@@ -63,7 +63,14 @@ function scan(root = path.resolve(__dirname, '..')) {
     if (f.endsWith('.test.js')) continue;
     try { tags[f] = parseTag(fs.readFileSync(path.join(root, f), 'utf8')).kind; } catch { tags[f] = null; }
   }
-  return build(files, tags);
+  const manifest = build(files, tags), toolImpl = {};
+  const cardsDir = path.join(root, '.union-stack/reference/tools');
+  if (fs.existsSync(cardsDir)) for (const name of fs.readdirSync(cardsDir)) {
+    if (!/^TOOL-.*\.md$/.test(name)) continue;
+    const impl = fs.readFileSync(path.join(cardsDir, name), 'utf8').match(/^impl:\s*(\S+)/m);
+    if (impl) toolImpl[`.union-stack/reference/tools/${name}`] = impl[1];
+  }
+  return { ...manifest, toolImpl };
 }
 
 /** 매니페스트 읽기(없으면 null — 부재는 "규칙 폴백"이지 빈 화이트리스트가 아니다). 텍스트 입력 변형은 parseManifest. */
@@ -71,7 +78,7 @@ function parseManifest(txt) {
   try {
     const j = JSON.parse(String(txt));
     if (!j || !Array.isArray(j.shipped)) return null;
-    return { shipped: j.shipped.map(String), upstreamOnly: Array.isArray(j.upstreamOnly) ? j.upstreamOnly.map(String) : [], optional: Array.isArray(j.optional) ? j.optional.map(String) : [] };
+    return { shipped: j.shipped.map(String), upstreamOnly: Array.isArray(j.upstreamOnly) ? j.upstreamOnly.map(String) : [], optional: Array.isArray(j.optional) ? j.optional.map(String) : [], ...(j.toolImpl && typeof j.toolImpl === 'object' ? { toolImpl: j.toolImpl } : {}) };
   } catch { return null; }
 }
 function readManifest(root = path.resolve(__dirname, '..')) {

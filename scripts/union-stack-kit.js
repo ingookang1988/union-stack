@@ -23,7 +23,7 @@ const RAW = `https://raw.githubusercontent.com/${UPSTREAM}`;
 const MANIFEST = 'scripts/ship-manifest.json';
 const ANCHOR = '.union-stack/template-sync.json';
 // template-update.js 의 require 폐포 — 이것만 있으면 나머지는 template-update 가 3-way 보호 아래 가져온다.
-const KIT_FILES = ['scripts/template-update.js', 'scripts/fs_walk.js', 'scripts/gate-contract.js', 'scripts/init.js', 'scripts/ledger.js', 'scripts/adapter.js', 'scripts/ship-manifest.js', MANIFEST];
+const KIT_FILES = ['scripts/template-update.js', 'scripts/fs_walk.js', 'scripts/gate-contract.js', 'scripts/init.js', 'scripts/ledger.js', 'scripts/adapter.js', 'scripts/ship-manifest.js', 'scripts/distribution-policy.js', MANIFEST];
 
 /** git blob sha(순수) — `git hash-object` 와 동일. */
 function gitBlobSha(content) {

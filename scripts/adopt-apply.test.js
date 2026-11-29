@@ -98,7 +98,7 @@ check('kind: 행의 kind 가 우선', kindOf({ to: '.union-stack/spike/x.md', ki
   check('배송: 매니페스트 shipped(실존) 전부 포함', m.shipped.filter(p => fs.existsSync(path.join(UPSTREAM, p))).every(p => d.includes(p)));
   check('배송: 상류 전용 0', m.upstreamOnly.every(p => !d.includes(p)));
   check('배송: adopt-apply 자신도 배송(대상 레포의 사람이 실행)', d.includes('scripts/adopt-apply.js'));
-  check('배송: .union-stack 콘텐츠·AGENTS·README 는 배송 아님(review 는 사람 몫)', !d.some(p => p.startsWith('.union-stack/')) && !d.includes('AGENTS.md') && !d.includes('README.md'));
+  check('배송: 상류 실기록 제외·AGENTS와 가이드 투영·README 검토', !d.some(p => /\/(proposals\/PRO-|sprint\/WO-|plan\/meetings\/MTG-)/.test(p)) && d.includes('AGENTS.md') && d.includes('.union-stack/sprint/_GUIDE.md') && !d.includes('README.md'));
   check('배송: CHANGELOG·MIGRATION 포함(template-update 가 버전을 읽는다)', d.includes('CHANGELOG.md') && d.includes('MIGRATION.md'));
 }
 
@@ -162,6 +162,8 @@ check('kind: 행의 kind 가 우선', kindOf({ to: '.union-stack/spike/x.md', ki
     check('apply: adapter.json private:true(실콘텐츠 레포 — 누설 가드 INFO 강등, OSS 실측 FAIL 343)', ad.private === true);
     const anchor = JSON.parse(fs.readFileSync(path.join(t, '.union-stack/template-sync.json'), 'utf8'));
     check('apply: 정합 앵커 — 배송 파일 sha 기록', anchor.blobs && anchor.blobs['scripts/template-update.js'] && /adopt@/.test(anchor.ref));
+    check('apply: 투영 문서는 sync 앵커 아님', !anchor.blobs['AGENTS.md'] && !anchor.blobs['.union-stack/sprint/_GUIDE.md']);
+    check('apply: 상류 작업 상태 미배송', !fs.existsSync(path.join(t,'.union-stack/proposals/PRO-30_upstream_template_shared_use_boundary.md')) && !fs.readFileSync(path.join(t,'.union-stack/sprint/HANDOFF.md'),'utf8').includes('pro30-work-breakdown'));
     check('apply: 린트 결과 보고(zfs-linter · work-close)', /zfs-linter/.test(ap.out) && /work-close/.test(ap.out));
     check('apply: 상류 쓰기 0(배송은 복사)', upstreamSnap() === upstreamStatus);
 

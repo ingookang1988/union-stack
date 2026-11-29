@@ -38,6 +38,16 @@ const r2 = computeIndicators({ ...base, prev }, { retro: { planeLagDays: 999 } }
 check('발행 증분 = 전체 − 직전 스냅샷(35) → 초과', r2.indicators[0].value === 35 && r2.indicators[0].over);
 check('Δ: 스냅샷에 있는 지표만', r2.delta.map(d => d.key).join() === 'archiveDebt,stale,ledgerKb' && r2.delta[0].prev === 7 && r2.delta[0].now === 2);
 check('GC PLAN ≥1 초과', computeIndicators({ ...base, gcPlans: ['07'], planes: [] }).indicators[3].over);
+// [PRO-31] ③ PLAN GC 조건은 무력화된 자식을 종결로 센다 · 무력화된 PLAN 자신은 GC 후보가 아니다.
+{
+  const { gcPlanIds } = require('./retro');
+  const gi = [
+    { domain: 'PLAN', id: '07', status: 'Active' }, { domain: 'WO', id: '07a-1', status: 'Closed' }, { domain: 'WO', id: '07a-2', status: 'Superseded' },
+    { domain: 'PLAN', id: '08', status: 'Active' }, { domain: 'WO', id: '08a-1', status: 'Closed' }, { domain: 'WO', id: '08a-2', status: 'Active' },
+    { domain: 'PLAN', id: '09', status: 'Superseded' }, { domain: 'WO', id: '09a-1', status: 'Closed' },
+  ];
+  check('GC: 자식이 Closed + Superseded 면 후보', !!gcPlanIds && gcPlanIds(gi).join() === '07');
+}
 check('증류 정체 ≥30 초과', computeIndicators({ ...base, distillClosed: 31, planes: [] }).indicators[5].over);
 
 // 스냅샷 파싱 · 회차 글자
