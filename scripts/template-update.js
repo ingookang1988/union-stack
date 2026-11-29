@@ -344,6 +344,74 @@ function describeSource(sourceRoot) {
   } catch { return { commit: null, dirty: null }; }
 }
 
+// --- 조상 판정([PRO-33] ③) ---
+// 버전 판정은 CHANGELOG 의 첫 숫자 헤딩만 읽어, 미릴리스 변경이 쌓인 양쪽을 "동일"이라 했다. 그래서 더 옛 main 으로
+// 되돌리는 것을 "업데이트"로 제안했다. 숫자 대신 **커밋 관계**를 본다: 출처(앵커의 source.commit) → 대상(ref 의 커밋).
+
+/** 비교 API 응답(base = 출처, head = 대상) → 관계(순수). 모르는 응답·실패는 unavailable — 통과로 위조하지 않는다([ADR-23]). */
+function relationOf(cmp) {
+  const none = kind => ({ kind, ahead: null, behind: null });
+  if (!cmp || typeof cmp !== 'object') return none('unavailable');
+  if (cmp.notFound) return none('missing');
+  const kind = { ahead: 'forward', identical: 'identical', behind: 'downgrade', diverged: 'diverged' }[cmp.status];
+  if (!kind) return none('unavailable');
+  return { kind, ahead: Number(cmp.ahead_by) || 0, behind: Number(cmp.behind_by) || 0 };
+}
+
+/**
+ * 출처 판정(순수) — 자동 적용을 보류할지와 사람에게 보일 한 줄. 반환 { kind, hold, line, warn }.
+ *   forward · identical      정상 갱신 — 종전대로.
+ *   downgrade                대상이 출처보다 옛것 → **보류**.
+ *   diverged · missing       이력이 갈라졌거나 출처 커밋이 상류에 없다(포크·미푸시 작업본에서 이식) → 같은 보류.
+ *   unavailable              관계를 조회하지 못했다 → 보류(모르면 멈춘다).
+ *   unknown                  옛 앵커·커밋 없는 출처 — 판정 불가. 보류하지 않되 경고(사람이 `--seed <ref>` 로 확정).
+ *   dirty                    출처가 미커밋 작업본이었다 — 관계가 정상이어도 내용이 그 커밋과 같다는 보장이 없다. 경고.
+ * 보류는 `allowDowngrade`(명시 플래그)로만 푼다. 종류(kind)는 그대로 남는다 — 무엇을 무릅썼는지 보이게.
+ */
+function provenanceVerdict(source, relation, { allowDowngrade = false } = {}) {
+  const seedHint = '깨끗한 상류 ref 와 같다고 확신하면 `--seed <ref>` 로 한 번 확정하라.';
+  if (!source || !source.commit) {
+    return { kind: 'unknown', hold: false, line: '출처 미상(앵커에 출처 커밋이 없다)', warn: `출처 미상 — 이 레포가 어느 상류 커밋에서 왔는지 기록이 없어 다운그레이드 여부를 판정할 수 없다. ${seedHint}` };
+  }
+  const r = relation || { kind: 'unavailable', ahead: null, behind: null };
+  const risky = { downgrade: `⚠ 대상이 출처보다 ${r.behind}커밋 뒤 — 다운그레이드`,
+    diverged: `⚠ 이력이 갈라졌다(대상 +${r.ahead} · 출처 +${r.behind})`,
+    missing: '⚠ 출처 커밋이 상류 저장소에 없다(미푸시 작업본·포크에서 이식?)',
+    unavailable: '⚠ 커밋 관계를 조회하지 못했다 — 판정 불가' }[r.kind];
+  if (risky) {
+    return { kind: r.kind, hold: !allowDowngrade, line: risky,
+      warn: `${risky}. sync 자동 적용을 보류한다 — 지금 받으면 더 옛 판이나 다른 계열로 덮어쓸 수 있다. 의도한 것이면 \`--allow-downgrade\`.` };
+  }
+  const line = r.kind === 'identical' ? '출처와 같은 커밋' : `대상이 출처보다 ${r.ahead}커밋 앞`;
+  if (source.dirty === true) {
+    return { kind: 'dirty', hold: false, line: `${line} · 출처가 미커밋 작업본이었다`, warn: `출처가 미커밋 작업본(dirty)이었다 — 로컬 파일이 그 커밋과 같다는 보장이 없다. ${seedHint}` };
+  }
+  return { kind: r.kind, hold: false, line, warn: null };
+}
+
+/** ref → 커밋 sha(얇은 통신). */
+async function fetchCommitSha(ref) {
+  const j = JSON.parse(await fetchText(`${API}/commits/${encodeURIComponent(ref)}`));
+  if (!j || !/^[0-9a-f]{40}$/i.test(String(j.sha || ''))) throw new Error('commit sha 없음');
+  return String(j.sha).toLowerCase();
+}
+
+/** 출처 커밋 → 대상 커밋의 비교(얇은 통신). 404 = 출처 커밋이 상류 저장소에 없다. 그 밖의 실패는 error 로 돌려준다(던지지 않는다). */
+async function fetchCompare(base, head) {
+  try {
+    const j = JSON.parse(await fetchText(`${API}/compare/${base}...${head}`));
+    return { status: j.status, ahead_by: j.ahead_by, behind_by: j.behind_by };
+  } catch (e) {
+    return /HTTP 404/.test(String(e && e.message)) ? { notFound: true } : { error: String(e && e.message) };
+  }
+}
+
+/** 앵커의 출처만 바꿔 쓴다(얇은 IO) — blob·ref 는 그대로. */
+function writeSource(root, source) {
+  const cur = readSyncFile(root);
+  writeAnchorRaw(root, cur.ref || 'unknown', readAnchor(root), source);
+}
+
 /** 앵커의 출처(얇은 IO) — 없거나(옛 앵커) 객체가 아니면 null = 출처 미상. 도구가 죽지 않는다. */
 function readSource(root) {
   const s = readSyncFile(root).source;
@@ -514,7 +582,14 @@ async function main(argv = process.argv.slice(2)) {
   const si = argv.indexOf('--seed');
   if (si >= 0) {
     const ref = argv[si + 1] && !argv[si + 1].startsWith('--') ? argv[si + 1] : 'manual';
-    seedAnchor(root, ref);
+    // 출처 확정([PRO-33] ③ · §8-3): ref 를 주면 그 커밋을 조회해 앵커의 출처로 적는다 — "출처 미상"·dirty 앵커를 사람이 확정하는 경로.
+    // 조회에 실패하면 추정하지 않고 미상으로 적는다.
+    let seedSource = null;
+    if (ref !== 'manual') {
+      try { seedSource = { commit: await fetchCommitSha(ref), dirty: false }; }
+      catch (e) { console.error(`⚠ \`${ref}\` 의 커밋을 조회하지 못했다(${e.message}) — 출처는 미상으로 기록한다. 네트워크가 되면 다시 --seed 하라.`); }
+    }
+    seedAnchor(root, ref, null, seedSource ? { source: seedSource } : {});
     const n = Object.keys(readAnchor(root)).length;
     console.log(`앵커 시딩: ${ANCHOR_PATH} ← 로컬 ${n}건을 \`${ref}\` 정합으로 기록. ⚠ 로컬 개조가 있었다면 그것도 "정합"이 됐다 — 다음 --apply 가 덮어쓴다. 확신이 없으면 키트([TOOL-35])가 동일 파일만 기록한다.`);
     return OUTCOME.PASS;
@@ -548,6 +623,19 @@ async function main(argv = process.argv.slice(2)) {
     return OUTCOME.REJECT;
   }
   const upstreamVer = parseChangelogVersion(upstreamChangelog);
+  // 출처 판정([PRO-33] ③) — 상류 자신(템플릿 레포)은 앵커가 없으니 건너뛴다. 커밋 조회 실패는 "관계 조회 실패"로 이어져 보류가 된다.
+  let prov = null, targetCommit = null;
+  if (!isTemplateRepo(root)) {
+    const source = readSource(root);
+    try { targetCommit = await fetchCommitSha(ref); } catch { targetCommit = null; }
+    let relation = null;
+    if (source && source.commit) {
+      relation = relationOf(!targetCommit ? { error: 'target commit lookup failed' }
+        : source.commit === targetCommit ? { status: 'identical', ahead_by: 0, behind_by: 0 }
+        : await fetchCompare(source.commit, targetCommit));
+    }
+    prov = provenanceVerdict(source, relation, { allowDowngrade: argv.includes('--allow-downgrade') });
+  }
   // 배송 ctx([PRO-24] ①): 로컬·상류 매니페스트를 각각 읽는다 — 옛 로컬 매니페스트로 상류 신규를 거르지 않게. 상류 매니페스트 부재(구버전 상류)는 규칙 폴백.
   const lo = localCtx(root);
   let upManifest = null;
@@ -579,17 +667,20 @@ async function main(argv = process.argv.slice(2)) {
   if (refreshCache) { console.log(JSON.stringify(summary)); return summary.updates ? OUTCOME.CLARIFY : OUTCOME.PASS; }
   if (proposal) { process.stdout.write(renderProposal({ localVer, upstreamVer, changelog: upstreamChangelog, plan, guard, held, migrations })); return summary.updates ? OUTCOME.CLARIFY : OUTCOME.PASS; }
   if (json) {
-    console.log(JSON.stringify({ ref, localVer, upstreamVer, plan, guard, staleDeps: stale, migrations, localOwned: lo.localOwned, upstreamIgnored: lo.upstreamIgnored, ownedConflicts: conflicts, shipManifest: !!upManifest, applied: false }, null, 2));
+    console.log(JSON.stringify({ ref, localVer, upstreamVer, plan, guard, staleDeps: stale, migrations, localOwned: lo.localOwned, upstreamIgnored: lo.upstreamIgnored, ownedConflicts: conflicts, shipManifest: !!upManifest, provenance: prov, targetCommit, applied: false }, null, 2));
     return drift ? OUTCOME.CLARIFY : OUTCOME.PASS;
   }
 
   console.log(`# union-stack 템플릿 업데이트 확인 (상류: ${UPSTREAM}@${ref})\n`);
+  // 출처 경고는 **맨 위에** 낸다([PRO-33] ③) — 아래 목록의 "자동 갱신 가능"을 읽기 전에 봐야 한다.
+  if (prov && prov.warn) console.log(`  ${prov.hold ? '⏸' : '⚠'} ${prov.warn}\n`);
   console.log(`  로컬 버전   : ${localVer || '판별 불가(CHANGELOG.md 없음/헤딩 없음)'}`);
   console.log(`  상류 버전   : ${upstreamVer || '판별 불가'}`);
   if (localVer && upstreamVer) {
     const c = cmpVersions(localVer, upstreamVer);
-    console.log(`  버전 판정   : ${c === 0 ? '동일' : c < 0 ? '업데이트 있음 ↑' : '로컬이 앞섬(포크 개발 중?)'}`);
+    console.log(`  버전 판정   : ${c === 0 ? '동일' : c < 0 ? '업데이트 있음 ↑' : '로컬이 앞섬(포크 개발 중?)'}${c === 0 ? '(CHANGELOG 숫자 기준 — 미릴리스 변경은 아래 출처 판정을 보라)' : ''}`);
   }
+  if (prov) console.log(`  출처 판정   : ${prov.line}${targetCommit ? ` · 대상 ${targetCommit.slice(0, 7)}` : ''}`);
   const list = (label, arr) => { if (arr.length) { console.log(`\n  ${label}:`); arr.forEach(p => console.log(`    · ${p}`)); } };
   list('변경된 sync 파일(자동 갱신 가능)', plan.changedSync);
   list('상류 신규 sync 파일', plan.newSync);
@@ -634,6 +725,11 @@ async function main(argv = process.argv.slice(2)) {
   }
 
   if (!drift) { console.log('\n최신 상태 — 드리프트 없음.'); return OUTCOME.PASS; }
+  if (apply && prov && prov.hold) {
+    // 보류([PRO-33] ③): 다운그레이드·갈라진 이력·판정 불가에서는 아무 파일도 바꾸지 않는다. 보류와 그 이유를 말한다 — 조용히 건너뛰면 "업데이트 없음"으로 읽힌다.
+    console.log(`\n⏸ 적용 보류 — ${prov.line}. 파일 변경 0. 의도한 것이면 \`--apply --allow-downgrade\`, 출처를 바로잡으려면 \`--seed <ref>\`.`);
+    return OUTCOME.CLARIFY;
+  }
   if (apply) {
     const { skipped, unmatched } = ft;
     const hold = holdTargets(ft.targets, stale, force);
@@ -648,6 +744,11 @@ async function main(argv = process.argv.slice(2)) {
     const n = await applyPlan(root, ref, targets, upstreamMap);
     // 사람이 보고서를 보고 승인해 적용했다 — 이번 review 변화는 "본 것"이다(반영은 사람이 diff 로). 다음 확인은 새 변화만 알린다.
     if (!isTemplateRepo(root)) { try { writeReviewSeen(root, reviewSeenFrom(plan, upstreamMap)); } catch { /* 캐시 실패는 무시 */ } }
+    // 출처 갱신([PRO-33] ③): 정상 갱신(또는 명시 플래그로 무릅쓴 적용)이면 앵커의 출처를 적용한 대상 커밋으로 옮긴다.
+    // 출처 미상·dirty 앵커는 여기서 확정하지 않는다 — 그건 사람이 `--seed <ref>` 로 하는 일이다(§8-3).
+    if (prov && targetCommit && !['unknown', 'dirty'].includes(prov.kind)) {
+      try { writeSource(root, sourceRecord({ commit: targetCommit, dirty: false, describe: ref, date: new Date().toISOString().slice(0, 10) })); } catch { /* 앵커 쓰기 실패는 무시 — 다음 확인에서 옛 출처로 판정된다(안전한 쪽) */ }
+    }
     if (skipped.length) console.log(`\n보존(덮어쓰지 않음) ${skipped.length}건: ${skipped.join(' ')}`);
     console.log(`\n${n}개 파일 갱신. 검증: node scripts/health.js && 테스트 실행. review ${plan.changedReview.length + plan.newReview.length}건은 수동 반영.`);
     return OUTCOME.CLARIFY;
@@ -656,6 +757,6 @@ async function main(argv = process.argv.slice(2)) {
   return OUTCOME.CLARIFY;
 }
 
-module.exports = { classifyPath, matchGlob, ownedConflicts, localCtx, forceTargets, parseChangelogVersion, cmpVersions, gitBlobSha, gitBlobShas, buildPlan, classifySyncTargets, staleDeps, syncedPaths, holdTargets, readAnchor, writeAnchor, seedAnchor, sourceRecord, describeSource, readSource, checkSummary, reviewSeenFrom, readReviewSeen, writeReviewSeen, readLastCheck, writeLastCheck, isFresh, changelogSince, renderProposal, CHECK_TTL_MS, localTemplateFiles, migrationActions, UPSTREAM, ANCHOR_PATH, SHIP_MANIFEST };
+module.exports = { classifyPath, matchGlob, ownedConflicts, localCtx, forceTargets, parseChangelogVersion, cmpVersions, gitBlobSha, gitBlobShas, buildPlan, classifySyncTargets, staleDeps, syncedPaths, holdTargets, readAnchor, writeAnchor, seedAnchor, sourceRecord, describeSource, readSource, writeSource, relationOf, provenanceVerdict, fetchCommitSha, fetchCompare, checkSummary, reviewSeenFrom, readReviewSeen, writeReviewSeen, readLastCheck, writeLastCheck, isFresh, changelogSince, renderProposal, CHECK_TTL_MS, localTemplateFiles, migrationActions, UPSTREAM, ANCHOR_PATH, SHIP_MANIFEST };
 
 if (require.main === module) main().then(c => process.exit(c), e => { console.error(e); process.exit(OUTCOME.REJECT); });

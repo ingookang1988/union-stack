@@ -59,7 +59,7 @@ const METHODOLOGY = new Set([
   // PLAN 예약 상태 제안(2026-11-29): 상류 방법론, 실제 고객·계약 정보 없음.
   // 어답터 보고(2026-11-29)에서 나온 결함 수정 WO 와 이식 출처 제안: 상류 방법론, 어답터 이름·경로·내용 없음.
   'WO-29a-13_adopter_report_fixes.md', 'PRO-33_adopt_provenance_downgrade_guard.md',
-  'WO-33a-1_anchor_source_record.md', 'WO-33b-1_adopt_clean_source.md',
+  'WO-33a-1_anchor_source_record.md', 'WO-33b-1_adopt_clean_source.md', 'WO-33c-1_update_ancestor_check.md',
   'PRO-32_plan_reservation.md', 'WO-32a-1_waiting_status_reserved.md',
   'WO-32b-1_waiting_excluded_from_active.md', 'WO-32c-1_reservation_checks_health.md',
   'WO-32d-1_reserved_context_note.md', 'WO-32e-1_reservation_guides.md',

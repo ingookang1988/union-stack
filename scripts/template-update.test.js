@@ -371,5 +371,40 @@ check('제안문: 최신이면 한 줄', renderProposal({ localVer: '6.2.0', ups
   } finally { for (const d of [src, dst, plain]) fs.rmSync(d, { recursive: true, force: true }); }
 }
 
+// --- [PRO-33] ③ 조상 판정 — 버전 숫자가 같아도 "대상이 출처보다 옛것"이면 업데이트가 아니다 ---
+{
+  const { relationOf, provenanceVerdict } = require('./template-update');
+  // 비교 API(base = 출처, head = 대상)의 응답 → 관계
+  check('관계: head 가 앞 → forward', relationOf({ status: 'ahead', ahead_by: 12, behind_by: 0 }), { kind: 'forward', ahead: 12, behind: 0 });
+  check('관계: 같은 커밋 → identical', relationOf({ status: 'identical', ahead_by: 0, behind_by: 0 }), { kind: 'identical', ahead: 0, behind: 0 });
+  check('관계: head 가 뒤 → downgrade', relationOf({ status: 'behind', ahead_by: 0, behind_by: 5 }), { kind: 'downgrade', ahead: 0, behind: 5 });
+  check('관계: 갈라짐 → diverged', relationOf({ status: 'diverged', ahead_by: 3, behind_by: 2 }), { kind: 'diverged', ahead: 3, behind: 2 });
+  check('관계: 출처 커밋이 저장소에 없음 → missing', relationOf({ notFound: true }), { kind: 'missing', ahead: null, behind: null });
+  check('관계: 조회 실패 · 모르는 응답 → unavailable(통과로 위조하지 않는다)', [relationOf({ error: 'HTTP 403' }).kind, relationOf({ status: 'weird' }).kind, relationOf(null).kind], ['unavailable', 'unavailable', 'unavailable']);
+
+  const SRC = { commit: 'a'.repeat(40), dirty: false, describe: 'adopt@6.0.0', recordedAt: '2026-11-29' };
+  const v = (source, rel, opts) => { const r = provenanceVerdict(source, rel, opts); return [r.kind, r.hold]; };
+  check('판정: 정상 갱신(조상) → 보류 없음', v(SRC, { kind: 'forward', ahead: 12, behind: 0 }), ['forward', false]);
+  check('판정: 같은 커밋 → 보류 없음', v(SRC, { kind: 'identical', ahead: 0, behind: 0 }), ['identical', false]);
+  check('판정: 다운그레이드 → 보류', v(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }), ['downgrade', true]);
+  check('판정: 갈라진 이력 → 같은 보류', v(SRC, { kind: 'diverged', ahead: 3, behind: 2 }), ['diverged', true]);
+  check('판정: 출처 커밋이 상류에 없음 → 보류', v(SRC, { kind: 'missing', ahead: null, behind: null }), ['missing', true]);
+  check('판정: 관계 조회 실패 → 보류(모르면 멈춘다)', v(SRC, { kind: 'unavailable', ahead: null, behind: null }), ['unavailable', true]);
+  check('판정: 명시 플래그면 보류를 풀되 종류는 그대로', v(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }, { allowDowngrade: true }), ['downgrade', false]);
+  check('판정: 옛 앵커(출처 없음) → 미상 · 보류하지 않는다', v(null, null), ['unknown', false]);
+  check('판정: 커밋이 없는 출처 → 미상', v({ ...SRC, commit: null }, null), ['unknown', false]);
+  check('판정: dirty 출처라도 관계가 다운그레이드면 보류', v({ ...SRC, dirty: true }, { kind: 'missing', ahead: null, behind: null }), ['missing', true]);
+  check('판정: dirty 출처 + 정상 관계 → 보류 없음 · dirty 로 표시', v({ ...SRC, dirty: true }, { kind: 'forward', ahead: 2, behind: 0 }), ['dirty', false]);
+
+  const line = (source, rel, opts) => provenanceVerdict(source, rel, opts).line;
+  check('문구: 정상 갱신은 커밋 수를 말한다', /12커밋 앞/.test(line(SRC, { kind: 'forward', ahead: 12, behind: 0 })), true);
+  check('문구: 다운그레이드는 그 단어를 쓴다', /다운그레이드/.test(line(SRC, { kind: 'downgrade', ahead: 0, behind: 5 })) && /5커밋/.test(line(SRC, { kind: 'downgrade', ahead: 0, behind: 5 })), true);
+  check('문구: 출처 커밋이 없으면 미푸시·포크 가능성을 말한다', /상류 저장소에 없다/.test(line(SRC, { kind: 'missing', ahead: null, behind: null })), true);
+  const w = provenanceVerdict({ ...SRC, dirty: true }, { kind: 'forward', ahead: 2, behind: 0 }).warn;
+  check('경고: dirty · 미상은 --seed 로 확정하라고 안내', /--seed/.test(w || '') && /--seed/.test(provenanceVerdict(null, null).warn || ''), true);
+  check('경고: 보류에는 우회 플래그를 안내', /--allow-downgrade/.test(provenanceVerdict(SRC, { kind: 'downgrade', ahead: 0, behind: 5 }).warn || ''), true);
+  check('경고: 정상 갱신에는 없다', provenanceVerdict(SRC, { kind: 'forward', ahead: 1, behind: 0 }).warn, null);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
