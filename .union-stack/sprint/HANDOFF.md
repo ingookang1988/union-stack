@@ -1,7 +1,7 @@
 <!-- [Wiki] 세션 이어달리기. 세션을 마치는 에이전트가 덮어쓴다. 최신 하나만 유효.
      다음 세션 부트스트랩 시 가장 먼저 읽힘. -->
 ---
-session_id: pro33-provenance-c-closed-2026-11-29
+session_id: pro33-closed-2026-11-29
 date: 2026-11-29
 author: agent
 verification: "커밋 트리(ref/·spike 없는 격리 워크트리)에서 전체 스위트 56/56 — [PRO-32] · [WO-29a-13] · [PRO-33] 커밋 시점 각각. 작업 트리에서는 56 중 54(실패 2 = 미커밋 ref/·spike 탓). 네이밍·HISTORY·카드 린터·차단 색인 8·도구 색인·배송 매니페스트 통과. 어답터 팔은 env 형상만 재실행(요약 줄 파싱 1 바 미충족 — 기존). 실사용 하류 쓰기 없음."
@@ -21,10 +21,10 @@ version: 1.0
 - [PRO-31] · [ADR-62] · [ADR-63] · [WO-31a-1]·[WO-31b-1]·[WO-31c-1]·[WO-31d-1]·[WO-31e-1](archived) · [TOOL-04] · 가이드 6곳(project·plan·analytics·proposals·sprint·원장) · [TOOL-02] · [TOOL-38] · AGENTS 도구 색인 · ship-manifest · state · next 생성 뷰 · CHANGELOG · 누설 가드 방법론 목록.
 
 ## 3. 다음 작업 (단일 진입점)
-→ **[WO-29a-12]**: 온라인 template-update dry-run 확인 후 종료 판정(아래 §4). [PRO-33] 은 a·b·c Closed([WO-33a-1]~[WO-33c-1], archived) — 남은 것은 단계 d(adopt 배송에서 템플릿 전용 파일 제외)와 e(MIGRATION · 카드)이고 scaffold 로 발행해 잇는다.
+→ **[WO-29a-12]**: 온라인 template-update dry-run 확인 후 종료 판정(아래 §4). [PRO-33] 은 a~e 전부 Closed([WO-33a-1]~[WO-33e-1], archived) — d 는 adopt 배송에서 템플릿 전용 파일 제외, e 는 MIGRATION 절 · [TOOL-06]. 실제 어답터 트리에서 끝까지 돌려 본 적은 없다.
 
 ## 4. 미해결 / 주의
-- **PR 12 열림**: `feat/pro-30-pro-31` → main(6커밋), 푸시됨 · 미병합. 그 위에 쌓은 `feat/pro-32-plan-reservation` 에 7커밋 — [PRO-32] · [ADR-65] · [WO-29a-13] · [PRO-33] a·b · HANDOFF · [PRO-33] c · 보관/HANDOFF. **미푸시**. 푸시·PR 은 승인 필요.
+- **PR 12 · 13 열림**: 12 = `feat/pro-30-pro-31` → main(6커밋). 13 = 그 위에 쌓은 `feat/pro-32-plan-reservation` → main(7커밋, 푸시됨). 둘 다 미병합 — 12 먼저. [PRO-33] d·e 2커밋은 로컬에만 있다(**미푸시**) — 푸시는 승인 필요.
 - 어답터 보고 원문(이름·환경 포함)은 공개 평면에 두지 않는다 — 저장하려면 `eval/private/`. 이 체크아웃은 커밋 뒤 깨끗하므로(ref/·spike 제외) 여기서의 이식 적용은 다시 허용된다.
 - [WO-29a-12] Active: 구현 완료, 온라인 template-update dry-run 확인·종료 판정 미완(조회 실패 exit 0 을 성공으로 세지 않는다).
 - 권한 가드 미결(범위 밖, [ADR-62]): CI 체인에서 비차단 · `--strict` 자동 호출 부재 · HISTORY 행 삭제 무검사 · strict 는 범위 끝 커밋 트레일러만 본다.

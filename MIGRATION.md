@@ -241,6 +241,26 @@ Two directories were renamed for clarity (folder name now matches its meaning):
 
 Move the folders and update any bracket-ID/text references; IDs themselves are unchanged.
 
+### ⚠ PRO-33 — record where your copy came from (run `--seed <ref>` once)
+The sync anchor (`.union-stack/template-sync.json`) now records the upstream **commit** your files came from (`source`).
+`template-update` compares that commit with the target ref instead of trusting the CHANGELOG number, which does not
+change between releases.
+
+- **Adopted or cloned before this change** — your anchor has no source. `template-update` still runs and prints a
+  warning at the top. Fix it once: `node scripts/template-update.js --seed main` (or the tag you actually took). This
+  looks up that ref's commit and records it. Seeding also declares every current file "in sync", so run it only on a
+  tree whose files really match that ref.
+- **`--apply` says it is held** — the target is older than your source, the histories diverged, your source commit
+  does not exist upstream (the copy was made from an unpushed checkout or a fork), or the lookup failed. No file is
+  changed. If you took files from a branch other than the one you update from, this is expected: seed to a ref you
+  trust, or pass `--allow-downgrade` when moving back is what you intend.
+- **`init --adopt … --apply` refuses a dirty source** — the upstream checkout you run it from must have the delivered
+  files committed. Use a clean checkout; `--allow-dirty-source` proceeds and marks the anchor `dirty: true`.
+- **Template-only files are no longer delivered by adopt** — `scripts/leakage-guard.js`, `scripts/leakage-guard.test.js`
+  and `scripts/zfs_index.test.js` guard the public template. If an earlier adopt left them in a private repository you
+  may delete them: `health` then reports the leakage gate as not applicable, and `template-update` will not add them
+  back. Keep them only if your repository is itself a public template.
+
 ### ⚠ PRO-14 — add the re-proposal blocks marker to your AGENTS.md
 `AGENTS.md` is a *review*-category file (upstream reports drift; it never overwrites yours), so this
 one block must be added by hand. Paste it into the bootstrap section, then run the compiler:

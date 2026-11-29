@@ -28,3 +28,4 @@ node scripts/init.js --adopt <기존 레포> --plan plan.json [--apply]  # 사�
 node scripts/init.js --name "My Project" --source <clean-template-checkout> --apply  # 출처·정합 대조 후 상류 실기록 제외·골격 생성·AGENTS 투영. --drop-template-bits는 템플릿 전용 검사도 제거([WO-30b-1]).
 ```
 - `--adopt … --apply` 는 **출처(이 상류 체크아웃)**도 본다([PRO-33] ①): 배송될 파일에 미커밋 변경·미추적 신규가 있으면 거부한다(dry-run 은 경고). 의도한 것이면 `--allow-dirty-source` — 앵커에 `dirty: true` 로 남는다. 앵커는 출처 커밋을 기록한다(`source`).
+- adopt 의 배송 목록에는 템플릿 전용 파일(누설 가드 · 그 테스트 · `zfs_index.test.js`)이 없다([PRO-33] ④) — `--drop-template-bits` 가 지우는 집합과 같다. 이미 받은 레포의 것은 지우지 않는다.
