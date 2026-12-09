@@ -2,9 +2,9 @@
 ---
 id: WO-33c-2
 title: 보류 판정을 안내 표면에도 — health upstream · 제안문 · 확인 캐시 — [PRO-33] ③ 잔여
-status: Active
+status: Closed
 parent: PRO-33
-evidence: "구현 완료(2026-12-10, 테스트 먼저 — 14건 실패 확인). rcpt:n/a — 로컬 실행: template-update.test 182(+18) · health.test 104(+4). 이식한 레포의 사본에서 상류 실조회로 전후 확인"
+evidence: "구현 완료(2026-12-10, 테스트 먼저 — 14건 실패 확인). rcpt:n/a — 로컬 실행: template-update.test 182(+18) · health.test 104(+4). 이식한 레포의 사본에서 상류 실조회로 전후 확인. 2026-12-10 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-21_template_update.md]
 version: 1.0
 ---
@@ -26,4 +26,3 @@ version: 1.0
 - 수정 후 같은 사본: health "적용 보류 — 이력이 갈라졌다" · 제안문 "업데이트 보류" + 푸는 길 · `--seed <ref>` 뒤 보류 캐시 없음.
 - **동작 변화**: `--refresh-cache` · `--proposal` · `--ack-review` 는 보류에서도 종료 코드 3(사람이 볼 일)이다.
 - **한계**: main 흐름에 끼운 부분은 여전히 자동 테스트가 없다([WO-33c-1] 과 같다) — 위 사본 실행으로만 확인했다. 이 판을 받기 전의 캐시에는 `hold` 가 없어 만료(24h)까지 종전 문구가 남는다.
-- 닫을 때 frontmatter `evidence:` 에 값 또는 `none — 이유`(선언 검사가 있으면 `rcpt:<name>@<sha>`). 상위 축 흔적은 `closed_by:`.

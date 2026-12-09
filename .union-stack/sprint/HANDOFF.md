@@ -11,19 +11,19 @@ version: 1.0
 # Handoff → 다음 세션
 
 ## 1. 세션 요약 (1~3줄)
-- 잠긴 비밀 파일 규칙 [PRO-34] 승인([ADR-67]). 리뷰 뒤 2건 수정([ADR-68]): 규칙 5항의 다시 잠그기 모순(v0.2) · 보류 판정을 health·제안문·캐시에도([WO-33c-2]).
+- 잠긴 비밀 파일 규칙 [PRO-34] 승인([ADR-67]). 리뷰 뒤 2건 수정([ADR-68]): 규칙 5항의 다시 잠그기 모순(v0.2) · 보류 판정을 health·제안문·캐시에도([WO-33c-2] Closed).
 - 앞선 작업(PR 12): [ADR-61]~[ADR-63] · [PRO-30] · [PRO-31].
 - 어답터 보고 7건 확인 — 전부 사실. 3~7번 수정 [WO-29a-13] Closed. 1번·2번 배송은 [PRO-33] a~e Closed — 앵커 출처 · 더러운 출처 거부 · 조상 판정과 보류. main 흐름에 끼운 부분은 자동 테스트가 없다.
 - PLAN 예약 [PRO-32] 승인([ADR-64]) · 구현 a~e 종료: 상태 Reserved · `start_when` · `review_by` · 대기 집합 · 로드맵 배선에서 제외 · 질문과 health 행 · 진입 맥락 표시 · 가이드. 회고 "정체"는 WO 전용이라 PLAN 한정 범위에서는 안 바뀐다. 약화 가드 자기 테스트의 평면 의존 수정([ADR-65], `--root`).
 
 ## 2. 변경 위치 (ID 목록 — Upward Fetching 진입점)
-- [PRO-34] · [ADR-67] · [ADR-68] · [WO-33c-2] · [TOOL-04] · [TOOL-21] · AGENTS 규칙 5 · MIGRATION · template-update · health — 브랜치 `feat/pro-34-locked-secrets`.
+- [PRO-34] · [ADR-67] · [ADR-68] · [WO-33c-2](archived) · [TOOL-04] · [TOOL-21] · AGENTS 규칙 5 · MIGRATION · template-update · health — 브랜치 `feat/pro-34-locked-secrets`.
 - [WO-29a-13]·[WO-33a-1]·[WO-33b-1]·[WO-33c-1](archived) · [PRO-33] · [TOOL-06] · [TOOL-21] · [TOOL-25] · [TOOL-27] · template-update(`source` · `provenanceVerdict` · `--allow-downgrade`) · adopt-apply · init · ref-linter · upstream-prefix · distribution-policy · smell-linter · dashboard · test-catalog.
 - [PRO-32] · [ADR-64] · [ADR-65] · [WO-32a-1]~[WO-32e-1](archived) · [TOOL-02] · [TOOL-04] · [TOOL-31] · [TOOL-32] · 가이드(plan · analytics · sprint) · MIGRATION · adapter · zfs_index · query · health · work-close · upward-fetch · retro · weakening-guard — 브랜치 `feat/pro-32-plan-reservation`.
 - [PRO-31] · [ADR-62] · [ADR-63] · [WO-31a-1]·[WO-31b-1]·[WO-31c-1]·[WO-31d-1]·[WO-31e-1](archived) · [TOOL-04] · 가이드 6곳(project·plan·analytics·proposals·sprint·원장) · [TOOL-02] · [TOOL-38] · AGENTS 도구 색인 · ship-manifest · state · next 생성 뷰 · CHANGELOG · 누설 가드 방법론 목록.
 
 ## 3. 다음 작업 (단일 진입점)
-→ [WO-33c-2] 닫기 판정(사람) 뒤 PR 12 → 13 → 14 병합. 그다음 후보: 회고 회차(due) · 어답터 census. 미실측: template-update 정상 적용 경로의 실제 어답터 트리 실행.
+→ 정해진 다음 WO 없음(직전 종료 [WO-33c-2]) — PR 12 → 13 → 14 병합은 사람이 한다. 그다음 후보: 회고 회차(due) · 어답터 census. 미실측: template-update 정상 적용 경로의 실제 어답터 트리 실행.
 
 ## 4. 미해결 / 주의
 - **PR 12 · 13 · 14 열림**(쌓인 순서, 12 먼저). PR 15 는 14 와 같은 브랜치를 main 에 바로 거는 중복 — 병합하면 셋이 한꺼번에 들어간다. 닫을지는 사람이 정한다.
