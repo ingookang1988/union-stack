@@ -16,6 +16,14 @@ check('shipped card projected', c('.union-stack/reference/tools/TOOL-99_asset.md
 check('template guard opt-in review', c('.github/workflows/template-guard.yml').update === 'review');
 check('project references only once', projectText('guide', '[PRO-30] [up:PRO-30]', '.') === '[up:PRO-30] [up:PRO-30]');
 check('shared naming contract stays local', projectText('guide', '[ARCH-00] [PRO-30]', '.') === '[ARCH-00] [up:PRO-30]');
+// 어답터 보고([WO-29a-13]): 배송되는 카드는 어답터의 **로컬 문서**다 — 자기 ID 제목과, 함께 배송되는 다른 카드의 ID 는 상류 참조가 아니다.
+{
+  const card = projectText('.union-stack/reference/tools/TOOL-25_dashboard.md', '# [TOOL-25] dashboard\n[TOOL-04] [TOOL-26] [PRO-17]', '.');
+  check('projected card keeps its own ID', card.startsWith('# [TOOL-25] dashboard'));
+  check('projected card keeps IDs of other shipped cards', card.includes('[TOOL-04]') && !card.includes('[up:TOOL-04]'));
+  check('projected card prefixes upstream-only cards and proposals', card.includes('[up:TOOL-26]') && card.includes('[up:PRO-17]'));
+  check('naming contract projection keeps its own heading', projectText('.union-stack/architecture/ARCH-00_zfs_naming.md', '# [ARCH-00] ZFS\n[PRO-30]', '.') === '# [ARCH-00] ZFS\n[up:PRO-30]');
+}
 check('unsafe path unclassified', c('../scripts/a.js').role === 'unknown');
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

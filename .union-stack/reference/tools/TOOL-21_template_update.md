@@ -56,3 +56,4 @@ node scripts/template-update.js --ack-review   # review 변화를 "봤다"로 �
 node scripts/template-update.js --refresh-cache  # 확인 캐시(template-sync.json lastCheck)만 갱신 — health `upstream` 이 24h 만료 시 부른다
 node scripts/template-update.js --seed clone@6.0.0  # 전 파일을 정합 앵커로(명시적 단언 — 개조가 있었다면 그것도 정합이 된다; 키트[TOOL-35]는 동일 파일만 기록)
 ```
+- **출처 판정**([PRO-33] ③): 앵커의 출처 커밋과 대상 ref 의 커밋 관계를 본다. 대상이 더 옛것(다운그레이드)이거나 이력이 갈라졌거나 출처 커밋이 상류에 없으면 `--apply` 는 **보류**되고 파일을 바꾸지 않는다 — 의도한 것이면 `--allow-downgrade`. 출처 미상(옛 앵커)·dirty 출처는 경고만 한다: `--seed <ref>`(예: `--seed main`)가 그 ref 의 커밋을 조회해 출처로 확정한다.

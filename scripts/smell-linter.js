@@ -36,7 +36,9 @@ function findSmells(txt, opts = {}) {
   // 크기는 **LF 정규화 후** 잰다. CRLF 작업트리에서는 줄마다 1바이트가 더 붙어, 같은 커밋이
   // 체크아웃 EOL 에 따라 통과/차단으로 갈린다(실측: 상한 근처 카드가 Windows 에서만 REJECT).
   // 개행 표현은 컨텍스트 내용이 아니다 — template-update 의 gitBlobShas 와 같은 정규화 문법.
-  const chars = t.replace(/\r\n/g, '\n').length;
+  // 배포 접두(`[up:ID]`)도 내용이 아니라 **표기**다 — 빼고 잰다. 상한 근처 카드가 어답터로 옮겨지는 순간
+  // 접두만으로 상한을 넘어 lint 가 실패했다(어답터 보고 [WO-29a-13]: 3,997 → 4,057자).
+  const chars = t.replace(/\r\n/g, '\n').replace(/\[up:(?=[A-Z]{2,6}-[0-9])/g, '[').length;
   if (chars > MAX_CHARS) s.push({ code: 'bloat', msg: `카드 ${chars}자 > ${MAX_CHARS}자(컨텍스트 비대 — 상세는 impl 쪽 문서로)` });
 
   if (fm && /^\s*kind:\s*scenario\s*$/m.test(fm[1])) {

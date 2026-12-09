@@ -41,7 +41,20 @@ const rw = roadmapWiring(rwIndex);
 check('rw 계수', [rw.phases, rw.active], [2, 3]);
 check('rw 무연결 작업', rw.unanchored, ['WO-10a-1']);
 check('rw 정체 PHASE(종결 자손은 못 살린다)', rw.stale, ['PHASE-02']);
-check('rw 빈 평면', roadmapWiring([]), { phases: 0, active: 0, unanchored: [], stale: [] });
+check('rw 빈 평면', roadmapWiring([]), { phases: 0, active: 0, waiting: 0, unanchored: [], stale: [], waitingOnly: [] });
+// [PRO-32] ② 대기(Reserved)는 활성이 아니다 — 무연결로 잡지 않고, 예약만 내려오는 PHASE 는 정체가 아니라 "대기만"으로 따로 낸다.
+const rwRes = roadmapWiring([
+  { domain: 'PHASE', id: '05', file: 'PHASE-05.md' },                       // 예약 계보만 내려온다 → 대기만
+  { domain: 'PHASE', id: '06', file: 'PHASE-06.md' },                       // 활성 + 예약이 함께 → 정상
+  { domain: 'PHASE', id: '07', file: 'PHASE-07.md' },                       // 아무도 없다 → 정체
+  { domain: 'PLAN', id: '05a', status: 'Reserved', file: 'PLAN-05a.md' },
+  { domain: 'PLAN', id: '06a', status: 'Active', file: 'PLAN-06a.md' },
+  { domain: 'PLAN', id: '06b', status: 'Reserved', file: 'PLAN-06b.md' },
+  { domain: 'PLAN', id: '30', status: 'Reserved', file: 'PLAN-30.md' },     // 뿌리에 PHASE 없음 — 예약이라 무연결로 세지 않는다
+]);
+check('rw 대기: 활성 수에서 빠지고 대기 수로', [rwRes.active, rwRes.waiting], [1, 3]);
+check('rw 대기: 예약 문서는 무연결이 아니다', rwRes.unanchored, []);
+check('rw 대기: 예약만 내려오는 PHASE 는 정체가 아니다', [rwRes.stale, rwRes.waitingOnly], [['PHASE-07'], ['PHASE-05']]);
 // [PRO-31] ③ 종결 집합 1벌 — 무력화(Superseded)·기각·보관 문서는 활성이 아니다(종전엔 Closed·Crystallized 만 걸러 활성으로 셌다).
 const rwSup = roadmapWiring([
   { domain: 'PHASE', id: '03', file: 'PHASE-03.md' },
@@ -203,6 +216,59 @@ if (require('./adapter').isTemplateRepo()) {
   check('CLI: upward-fetch WO-27a-2 → exit 0', realUf.status, 0);
   check('CLI: PRO-27 이 frontmatter 부모로 실린다', /\[PRO-27\].*frontmatter/.test(realUf.stdout), true);
 } else console.log('(어답터: 상류 픽스처 CLI 검사 건너뜀)');
+
+// --- [PRO-32] ③⑤ 예약 검사 — 질문만 낸다(차단 없음). 착수는 사람이 정한다: 조건의 선행 문서가 다 끝나면 "후보"로만 알린다 ---
+{
+  const { reservations, reservationQuestions } = require('./query');
+  const R = (domain, id, status, extra = {}) => ({ domain, id, status, file: `${domain}-${id}.md`, tier: null, parents: [], startWhen: null, reviewBy: null, ...extra });
+  const resIdx = [
+    R('PLAN', '40', 'Reserved', { startWhen: '계약 체결 · [PLAN-41] 종결', reviewBy: '2026-01-01' }),   // 재검토일 지남 + 선행 문서 전부 종결 → 후보
+    R('PLAN', '41', 'Closed'),
+    R('PLAN', '42', 'Reserved', { reviewBy: '다음 분기' }),                                            // 조건 없음 + 날짜 꼴 아님
+    R('PLAN', '43', 'Reserved', { startWhen: '디자인 확정', reviewBy: '2027-05-01', tier: 'draft' }),   // 초안 tier 의 예약
+    R('PLAN', '44', 'Reserved', { startWhen: '인력 확보' }),                                           // 아래에 착수한 WO 가 있다
+    R('WO', '44a-1', 'Active'), R('WO', '44a-2', 'Draft'), R('WO', '90', 'Verifying', { parents: ['PLAN-44'] }),
+    R('PLAN', '45', 'Reserved', { startWhen: '[PLAN-46] 종결 · [PLAN-99] 종결' }),                      // 선행 하나는 활성, 하나는 색인에 없음 → 후보 아님
+    R('PLAN', '46', 'Active'),
+    R('PLAN', '47', 'Draft', { startWhen: '무시' }),                                                   // 예약이 아니면 대상이 아니다
+    R('WO', '50', 'Reserved', { startWhen: 'x' }),                                                     // WO 예약은 이번 범위 밖
+  ];
+  const rs = reservations(resIdx, '2026-11-29');
+  const by = k => rs.reserved.find(x => x.key === k);
+  check('예약 = Reserved 인 PLAN 만', rs.reserved.map(x => x.key), ['PLAN-40', 'PLAN-42', 'PLAN-43', 'PLAN-44', 'PLAN-45']);
+  check('재검토일 지남', rs.overdue, ['PLAN-40']);
+  check('재검토일이 미래·형식 오류·없음이면 지난 것이 아니다', [by('PLAN-43').overdue, by('PLAN-42').overdue, by('PLAN-44').overdue], [false, false, false]);
+  check('착수 판단 후보 = 조건의 대괄호 ID 가 전부 종결', rs.ready, ['PLAN-40']);
+  check('ID 가 없는 산문 조건 · 활성/미해소 선행은 후보가 아니다', [by('PLAN-43').ready, by('PLAN-45').ready], [false, false]);
+  check('질문: 조건 없음 + 날짜 꼴 아님', by('PLAN-42').issues.map(i => i.code), ['no-start-when', 'bad-review-by']);
+  check('질문: 초안 tier 의 예약', by('PLAN-43').issues.map(i => i.code), ['draft-tier']);
+  check('질문: 예약 PLAN 아래 착수한 WO(Draft 는 준비라 제외 · 선언 부모 포함)', [by('PLAN-44').issues.map(i => i.code), /WO-44a-1/.test(by('PLAN-44').issues[0].msg) && /WO-90/.test(by('PLAN-44').issues[0].msg) && !/WO-44a-2/.test(by('PLAN-44').issues[0].msg)], [['active-child'], true]);
+  check('문제 없는 예약은 질문 0', by('PLAN-40').issues, []);
+  check('WO 의 Reserved 는 범위 밖으로 따로 낸다', rs.unsupported, ['WO-50']);
+  const qs = reservationQuestions(rs);
+  check('질문 목록: 문서별로 펼치고 범위 밖 WO 도 한 줄', qs.map(q => `${q.key}:${q.code}`), ['PLAN-42:no-start-when', 'PLAN-42:bad-review-by', 'PLAN-43:draft-tier', 'PLAN-44:active-child', 'WO-50:unsupported-domain']);
+  check('질문에는 다음 행동이 적힌다', qs.every(q => !!q.msg && q.msg.length > 10), true);
+  check('예약 없는 평면', [reservations([], '2026-11-29').reserved, reservationQuestions(reservations([], '2026-11-29'))], [[], []]);
+}
+
+// --- [PRO-32] ④ 진입 맥락의 예약 표시 — 예약된 조상 PLAN 은 빼지 않고 "아직 시작 조건이 안 됐다"를 붙인다 ---
+{
+  const { reservedNote } = require('./query');
+  const rvIdx = [
+    { domain: 'PLAN', id: '60', status: 'Reserved', startWhen: '결제사 계약 체결 · [PLAN-61] 종결', reviewBy: '2027-02-01', file: 'PLAN-60.md' },
+    { domain: 'PLAN', id: '60a', status: 'Reserved', file: 'PLAN-60a.md' },                       // 조건 미기입
+    { domain: 'ARCH', id: '60', status: 'Active', file: 'ARCH-60.md' },
+    { domain: 'MTG', id: '60a', status: 'Reserved', startWhen: 'x', file: 'MTG-60a.md' },          // 예약은 PLAN 의 어휘다 — 다른 도메인엔 표시하지 않는다
+    { domain: 'WO', id: '60a-1', status: 'Draft', file: 'WO-60a-1.md' },
+  ];
+  const ur = upwardFetch('60a-1', rvIdx);
+  check('예약된 조상도 맥락에 남는다', ur.context.map(d => `${d.domain}-${d.id}`), ['ARCH-60', 'MTG-60a', 'PLAN-60', 'PLAN-60a']);
+  check('맥락 행에 예약 필드', ur.context.map(d => [d.reserved, d.startWhen, d.reviewBy]),
+    [[false, null, null], [false, null, null], [true, '결제사 계약 체결 · [PLAN-61] 종결', '2027-02-01'], [true, null, null]]);
+  check('안내 문구: 조건과 재검토일', reservedNote(ur.context[2]), '  ⏸ reserved — start_when: 결제사 계약 체결 · [PLAN-61] 종결 · review_by: 2027-02-01');
+  check('안내 문구: 조건 미기입도 드러낸다', /reserved/.test(reservedNote(ur.context[3])) && /미기입/.test(reservedNote(ur.context[3])), true);
+  check('안내 문구: 예약이 아니면 빈 문자열', [reservedNote(ur.context[0]), reservedNote(ur.context[1]), reservedNote(null)], ['', '', '']);
+}
 
 // --- [PRO-31] ④ 진입 맥락 경고 — 무력화 문서는 빼지 않고 표시만 붙인다(경고이지 금지가 아니다) ---
 {

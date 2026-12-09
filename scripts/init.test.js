@@ -126,7 +126,15 @@ check('drop: template-guard.yml 삭제', dropHas('.github/workflows/template-gua
     check('--plan 없는 경로 → exit 2', hush(() => main(['--adopt', t, '--plan', pathA.join(t, 'nope.json')])).code === 2);
     const r = hush(() => main(['--adopt', t, '--plan', planPath]));
     check('--plan: dry-run exit 0 · 쓰기 0', r.code === 0 && git('status', '--porcelain') === '' && !fsA.existsSync(pathA.join(t, '.union-stack')));
-    const r2 = hush(() => main(['--adopt', t, '--plan', planPath, '--apply']));
+    // [PRO-33] ①: CLI 의 상류는 이 레포 자신이다. 개발 중(배송될 파일에 미커밋 변경)이면 플래그 없는 적용은 거부가 맞고,
+    // 깨끗하면(CI) 적용이 맞다 — 어느 쪽이든 단언이 성립하게 실제 출처 상태를 읽어 갈래를 탄다(평면 상태에 좌우되는 단언을 만들지 않는다).
+    const aa = require('./adopt-apply');
+    const upstreamHere = pathA.resolve(__dirname, '..');
+    const srcDirty = aa.sourceCleanliness(upstreamHere, aa.deliveryList(upstreamHere)).dirty.length > 0;
+    const first = hush(() => main(['--adopt', t, '--plan', planPath, '--apply']));
+    check('--plan --apply(플래그 없음): 출처가 더러우면 거부(exit 2 · 쓰기 0) · 깨끗하면 적용',
+      srcDirty ? (first.code === 2 && !fsA.existsSync(pathA.join(t, '.union-stack')) && git('status', '--porcelain') === '') : first.code === 0);
+    const r2 = srcDirty ? hush(() => main(['--adopt', t, '--plan', planPath, '--apply', '--allow-dirty-source'])) : first;
     check('--plan --apply: 적용(MTG 생김 · 앵커)', r2.code === 0 && fsA.readdirSync(pathA.join(t, '.union-stack/plan/meetings')).some(f => /^MTG-01_/.test(f)) && fsA.existsSync(pathA.join(t, '.union-stack/template-sync.json')));
     fsA.rmSync(planPath, { force: true });
   } finally { fsA.rmSync(t, { recursive: true, force: true }); }

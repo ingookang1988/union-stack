@@ -60,6 +60,25 @@ fs.rmSync(path.join(tmp, CAT));
 check('픽스처: 카탈로그 부재 → INFO PASS(0) — 어답터 미작성은 고장이 아니다', run([], tmp) === 0);
 fs.rmSync(tmp, { recursive: true, force: true });
 
+// --- 어답터 보고([WO-29a-13]): 어답터의 생성 블록에 로컬에 없는 ID 가 접두 없이 들어가 참조 린터의 미해소가 됐다 ---
+{
+  const { localizeRefs } = require('./test-catalog');
+  check('localizeRefs: 로컬에 없는 ID 만 up: 접두', !!localizeRefs && localizeRefs('| a | ([TOOL-20]·[TOOL-04] 공유) · [PRO-11] |', new Set(['TOOL-04'])) === '| a | ([up:TOOL-20]·[TOOL-04] 공유) · [up:PRO-11] |');
+  const tmpA = fs.mkdtempSync(path.join(os.tmpdir(), 'tcat-adopter-'));
+  try {
+    const w = (rel, s) => { const p = path.join(tmpA, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
+    w('package.json', '{"name":"adopter-probe"}');                                  // 템플릿이 아니다
+    w('scripts/asset.js', '// @test-asset 사본 픽스처 :: copyTree() — ([TOOL-20]·[TOOL-04] 공유)\n');
+    w('.union-stack/reference/tools/TOOL-04_example.md', '---\nstatus: Active\n---\n# (예시)\n');   // 로컬에 있는 카드
+    w(CAT, ['# 카탈로그(예시)', '<!-- test-catalog:begin -->', '<!-- test-catalog:end -->'].join('\n'));
+    check('어답터: --write 가 로컬에 없는 ID 를 접두해 쓴다', run(['--write'], tmpA) === 0
+      && /\[up:TOOL-20\]/.test(fs.readFileSync(path.join(tmpA, CAT), 'utf8')) && /[^:]\[TOOL-04\]|\(\[up:TOOL-20\]·\[TOOL-04\]/.test(fs.readFileSync(path.join(tmpA, CAT), 'utf8')));
+    check('어답터: 쓴 직후 검사는 동기화(PASS)', run([], tmpA) === 0);
+    w('package.json', '{"name":"union-stack"}');                                    // 템플릿(상류)에서는 접두하지 않는다
+    check('상류: 접두 없이 쓴다', run(['--write'], tmpA) === 0 && !/\[up:/.test(fs.readFileSync(path.join(tmpA, CAT), 'utf8')));
+  } finally { fs.rmSync(tmpA, { recursive: true, force: true }); }
+}
+
 // --- 실레포 통합 ---
 check('계약 완전성', validateContract(CONTRACT).length === 0);
 const real = gather();

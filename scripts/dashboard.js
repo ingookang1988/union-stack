@@ -63,8 +63,10 @@ function proseInline(s) {
  */
 function closeDanglingMarker(t) {
   let s = String(t).replace(/\s+$/, '');
-  if ((s.split('`').length - 1) % 2) s += '`';
-  if ((s.split('**').length - 1) % 2) s += '**';
+  // 여는 마커 **바로 뒤**에서 잘렸으면 닫지 않고 뗀다: 닫으면 빈 스팬(`` · ****)이 되어 prose() 가 렌더하지 못하고
+  // 원문이 그대로 샌다(어답터 보고 [WO-29a-13]). 이때는 떼어도 잃는 내용이 없다 — 위의 "닫는 이유"와 충돌하지 않는다.
+  if ((s.split('`').length - 1) % 2) s = s.endsWith('`') ? s.slice(0, -1).replace(/\s+$/, '') : s + '`';
+  if ((s.split('**').length - 1) % 2) s = s.endsWith('**') ? s.slice(0, -2).replace(/\s+$/, '') : s + '**';
   return s;
 }
 

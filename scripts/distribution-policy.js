@@ -48,9 +48,29 @@ function classifyAsset(rel, context = {}) {
 }
 
 // Only source documents are passed here. Local adopter prose must never be prefixed wholesale.
+/**
+ * IDs that are **local documents in the adopter** after delivery, so they must not become `up:` references:
+ * ARCH-00 (the shared naming contract) and every TOOL card whose implementation ships. Derived from the ship
+ * manifest, so it follows the delivery list instead of a hand-kept one. (Adopter report, [WO-29a-13].)
+ */
+function shippedDocIds(manifest) {
+  const ids = new Set(['ARCH-00']);
+  const shipped = new Set((manifest && manifest.shipped) || []);
+  for (const [card, impl] of Object.entries((manifest && manifest.toolImpl) || {})) {
+    const m = card.match(/(?:^|\/)(TOOL-[0-9][0-9a-z-]*)_[^/]*\.md$/);
+    if (m && shipped.has(impl)) ids.add(m[1]);
+  }
+  return ids;
+}
+
 function projectText(rel, text, targetRoot) {
-  // ARCH-00 ships as the same local naming contract in every plane.
-  let out = require('./ref-linter').prefixUpstreamRefs(text).replace(/\[up:ARCH-00\]/g, '[ARCH-00]');
+  // A delivered copy keeps its own ID (a card's title is not an upstream reference) and the IDs of documents that ship with it.
+  let manifest = null;
+  try { manifest = require('./ship-manifest').readManifest(require('path').resolve(__dirname, '..')); } catch { /* manifest 없음 = ARCH-00 과 자기 ID 만 */ }
+  const keep = shippedDocIds(manifest);
+  const self = String(rel).replace(/\\/g, '/').split('/').pop().match(/^([A-Z]{2,6}-[0-9][0-9a-z-]*)_/);
+  if (self) keep.add(self[1]);
+  let out = require('./ref-linter').prefixUpstreamRefs(text, { keep });
   if (rel === 'AGENTS.md') {
     const tools = require('./tools-index'), blocks = require('./blocks-index');
     out = tools.inject(out, tools.buildIndex(tools.gather(targetRoot))) || out;
@@ -58,4 +78,4 @@ function projectText(rel, text, targetRoot) {
   }
   return out;
 }
-module.exports = { classifyAsset, projectText, SEEDS };
+module.exports = { classifyAsset, projectText, shippedDocIds, SEEDS };

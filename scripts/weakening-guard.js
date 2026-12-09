@@ -11,7 +11,7 @@
 //   `adapter.json checks[].known_failures: [{id, reason, owner, until}]` 에 **만료일과 소유자**가 있어야 산다(id 가 추가 줄에 보여야 한다). 만료(until < 오늘) 는 REJECT.
 //
 // 입력: git diff(기본 작업트리 vs HEAD · `--range A..B` · `--diff <file>` 로 unified diff 파일). 출력: PASS(0) · CLARIFY(3) · REJECT(1, 예외 증가·만료만).
-// 실행: node scripts/weakening-guard.js [--range A..B | --diff file] [--json] [--contract]
+// 실행: node scripts/weakening-guard.js [--range A..B | --diff file] [--root <dir>] [--json] [--contract]
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -193,6 +193,14 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   const json = argv.includes('--json');
   const di = argv.indexOf('--diff');
   const ri = argv.indexOf('--range');
+  // --root <dir>: 그 레포를 잰다([PRO-27] ④ 와 같은 문법) — git diff 도, 활성 WO 의 `weakening:` 사유도 그 평면에서 읽는다.
+  // 자기 테스트가 이 레포의 평면 상태(활성 WO 에 사유가 적혔는가)에 좌우되지 않게 하려고 넣었다([ADR-65]).
+  const roi = argv.indexOf('--root');
+  if (roi >= 0) {
+    const v = argv[roi + 1];
+    if (!v || v.startsWith('--')) { console.error('weakening-guard: --root 에 디렉터리가 없다 — 관측 불가, 통과로 위조하지 않는다.'); return OUTCOME.CLARIFY; }
+    root = path.resolve(v);
+  }
   let diffTxt;
   if (di >= 0 && argv[di + 1]) { try { diffTxt = fs.readFileSync(path.resolve(argv[di + 1]), 'utf8'); } catch { console.error(`weakening-guard: diff 파일을 읽을 수 없다: ${argv[di + 1]}`); return OUTCOME.CLARIFY; } }
   else diffTxt = gitDiff(root, ri >= 0 ? argv[ri + 1] : null);

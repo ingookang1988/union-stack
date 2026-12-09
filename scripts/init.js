@@ -158,14 +158,14 @@ function listFiles(dir, root, out) {
  */
 function adoptMain(argv, get) {
   const target = get('--adopt');
-  if (!target || target.startsWith('--')) { console.error('사용법: node scripts/init.js --adopt <기존 프로젝트 경로> [--out plan.json] | --plan plan.json [--apply]'); return 2; }
+  if (!target || target.startsWith('--')) { console.error('사용법: node scripts/init.js --adopt <기존 프로젝트 경로> [--out plan.json] | --plan plan.json [--apply [--allow-dirty-source]]'); return 2; }
   // --plan: 사람이 고친 매핑안의 적용([PRO-29] ③(b), [WO-29a-12]) — 기본 dry-run, --apply 로만 쓴다. 대상 레포의 사람이 그 레포 안에서 실행한다.
   const planFile = get('--plan');
   if (planFile && !planFile.startsWith('--')) {
     let j;
     try { j = JSON.parse(fs.readFileSync(path.resolve(planFile), 'utf8')); } catch (e) { console.error(`init --adopt --plan: 계획 파일을 읽을 수 없다(${planFile}) — ${e.message}`); return 2; }
     if (!j || !Array.isArray(j.rows)) { console.error(`init --adopt --plan: rows 배열이 없다(${planFile}) — init --adopt <repo> --out 의 JSON 이어야 한다`); return 2; }
-    return require('./adopt-apply').apply(path.resolve(target), j, { upstreamRoot: path.resolve(__dirname, '..'), write: argv.includes('--apply') }).code;
+    return require('./adopt-apply').apply(path.resolve(target), j, { upstreamRoot: path.resolve(__dirname, '..'), write: argv.includes('--apply'), allowDirtySource: argv.includes('--allow-dirty-source') }).code;
   }
   let p;
   try { p = require('./adopt-map').plan(path.resolve(target)); } catch (e) { console.error(`init --adopt: ${e.message}`); return 2; }

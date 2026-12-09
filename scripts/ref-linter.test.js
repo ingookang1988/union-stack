@@ -71,6 +71,11 @@ check('external + forward 둘 다 표식', up.find(r => r.raw === 'ADR-54').exte
 const pre = prefixUpstreamRefs('[PRO-24] [up:PRO-27] [ADR-54?] [TODO] [a link](x)');
 check('접두 멱등·비ID 무시', pre === '[up:PRO-24] [up:PRO-27] [up:ADR-54?] [TODO] [a link](x)');
 check('접두 두 번 = 한 번', prefixUpstreamRefs(pre) === pre);
+// 어답터 보고([WO-29a-13]): 어답터에 사본으로 가는 문서의 **자기 ID** 와 로컬에 있는 ID 는 상류 참조가 아니다 — keep 은 접두하지 않고, 이미 붙은 접두는 뗀다.
+check('keep: 지정한 ID 는 접두하지 않는다', prefixUpstreamRefs('# [TOOL-25] d · [PRO-24] · [TOOL-04]', { keep: ['TOOL-25', 'TOOL-04'] }) === '# [TOOL-25] d · [up:PRO-24] · [TOOL-04]');
+check('keep: 이미 접두된 자기 ID 를 되돌린다(잘못 접두된 사본의 수리)', prefixUpstreamRefs('# [up:TOOL-25] d · [up:PRO-24]', { keep: new Set(['TOOL-25']) }) === '# [TOOL-25] d · [up:PRO-24]');
+check('keep: 물음표 꼬리(전방 참조)도 같은 ID 로 본다', prefixUpstreamRefs('[TOOL-25?] [PRO-24?]', { keep: ['TOOL-25'] }) === '[TOOL-25?] [up:PRO-24?]');
+check('keep 없으면 종전과 같다', prefixUpstreamRefs('[TOOL-25] [up:PRO-24]') === '[up:TOOL-25] [up:PRO-24]');
 const ga = gatherAll();
 check('gatherAll: broken 배열 + external 계수', Array.isArray(ga.broken) && typeof ga.external === 'number');
 

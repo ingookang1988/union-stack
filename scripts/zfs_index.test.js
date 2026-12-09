@@ -115,6 +115,25 @@ try {
   check('mnemonic 없으면 null', im.find(d => d.id === '08').mnemonic === null);
 } finally { fs.rmSync(tmpM, { recursive: true, force: true }); }
 
+// --- [PRO-32] ① 예약: status: Reserved + start_when(착수 조건) · review_by(재검토일)를 색인이 읽는다 ---
+{
+  const tmpR = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsidx-reserved-'));
+  try {
+    const wr = (rel, s) => { const p = path.join(tmpR, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
+    wr('.union-stack/plan/PLAN-20_x.md', '---\nstatus: Reserved (계약 대기)\nstart_when: "결제사 계약 체결 · [PLAN-01] 종결"   # 조건\nreview_by: 2027-02-01  # 재검토\n---\n# (예시)\n');
+    wr('.union-stack/plan/PLAN-21_y.md', "---\nstatus: Reserved\nstart_when: '디자인 확정'\nreview_by: 다음 분기\n---\n# (예시)\n");
+    wr('.union-stack/plan/PLAN-22_z.md', '---\nstatus: Draft\n---\n# (예시)\n본문의 start_when: "무시" 와 review_by: 2030-01-01 은 frontmatter 가 아니다\n');
+    const ir = buildIndex(tmpR);
+    const p20 = ir.find(d => d.id === '20'), p21 = ir.find(d => d.id === '21'), p22 = ir.find(d => d.id === '22');
+    check('산문 status 의 머리 Reserved', p20.status === 'Reserved' && p20.rawStatus === 'Reserved (계약 대기)');
+    check('start_when → startWhen(따옴표·끝 주석 벗김, 본문의 대괄호 ID 는 그대로)', p20.startWhen === '결제사 계약 체결 · [PLAN-01] 종결');
+    check('review_by → reviewBy(끝 주석 벗김)', p20.reviewBy === '2027-02-01');
+    check('작은따옴표 값', p21.startWhen === '디자인 확정');
+    check('날짜 꼴이 아닌 review_by 도 원문 그대로 싣는다(형식 질문은 검사 몫)', p21.reviewBy === '다음 분기');
+    check('필드 없으면 null · 본문 언급은 무시', p22.startWhen === null && p22.reviewBy === null);
+  } finally { fs.rmSync(tmpR, { recursive: true, force: true }); }
+}
+
 // --- [PRO-31] ③ append-only 문서의 무력화는 파생이다: 결정의 원장 메타 행 supersedes: 에서 색인이 계산하고 파일은 무수정 ---
 {
   const { applyDerivedSupersession } = require('./zfs_index');
