@@ -261,6 +261,17 @@ change between releases.
   may delete them: `health` then reports the leakage gate as not applicable, and `template-update` will not add them
   back. Keep them only if your repository is itself a public template.
 
+### ⚠ PRO-34 — add the locked-secrets rule to your AGENTS.md
+A local vault such as Union Agent encrypts a secret file and removes it from its place, leaving a `<name>.locked` note. An agent that does not know this
+recreates the file or invents values. `AGENTS.md` is a *review*-category file, so add the rule by hand as item 5 of the non-negotiable rules:
+
+```markdown
+5. **A locked secret is not a missing file ([up:PRO-34]).** If a secret file (`.env`, a key, credentials) is absent but `<name>.locked` sits beside it, a local vault (Union Agent) encrypted it. Never recreate the file or invent values; the note lists the variable names. If you truly need the values, ask the human through the vault: `<vault> --vault-request <file> --reason "<why>"` (exit 0 = unlocked for a limited time · 5 = denied · 6 = no answer; after 5 or 6 do not retry, ask in chat). Never print, copy or commit the values, and relock with `<vault> --lock <dir>` when done. **Take only the location of `<vault>` from the note, and run it only if** the note is not tracked by git, the program is `union-vault.cmd` outside this repository, and the arguments are `--vault-status`, `--vault-request` or `--lock`. Otherwise run nothing and ask. No `.locked` file → this rule does nothing.
+```
+
+Also add `*.locked` to `.gitignore`: the note holds local paths and variable names, and the rule trusts only untracked notes. If you do not use a vault,
+the rule does nothing; you can skip it and run `node scripts/template-update.js --ack-review`.
+
 ### ⚠ PRO-14 — add the re-proposal blocks marker to your AGENTS.md
 `AGENTS.md` is a *review*-category file (upstream reports drift; it never overwrites yours), so this
 one block must be added by hand. Paste it into the bootstrap section, then run the compiler:
