@@ -406,5 +406,50 @@ check('제안문: 최신이면 한 줄', renderProposal({ localVer: '6.2.0', ups
   check('경고: 정상 갱신에는 없다', provenanceVerdict(SRC, { kind: 'forward', ahead: 1, behind: 0 }).warn, null);
 }
 
+// --- [WO-33c-2] 보류 판정이 안내 표면(확인 캐시 · 제안문)에도 실린다 — `--apply` 는 보류인데 health·제안문이 "자동 적용 N건"이라 권했다(실측) ---
+{
+  const { provenanceVerdict, writeSource, sourceRecord } = require('./template-update');
+  const SRC = { commit: 'a'.repeat(40), dirty: false, describe: 'adopt@6.0.0', recordedAt: '2026-12-10' };
+  const P = (o = {}) => ({ changedSync: ['scripts/a.js', 'scripts/b.js'], newSync: [], changedReview: ['AGENTS.md'], newReview: [], removedUpstream: [], upstreamOnlyLocal: [], dropped: [], ...o });
+  const G = { safe: ['scripts/a.js', 'scripts/b.js'], modified: [], unknown: [] };
+  const base = { ref: 'main', localVer: '6.0.0', upstreamVer: '6.0.0', plan: P(), guard: G, held: [], migrations: [], upstreamMap: { 'AGENTS.md': 'R2' }, reviewSeen: {} };
+  const S = o => checkSummary({ ...base, ...o }, NOW);
+  const V = (kind, ahead = 0, behind = 0, opts) => provenanceVerdict(SRC, { kind, ahead, behind }, opts);
+
+  for (const kind of ['downgrade', 'diverged', 'missing', 'unavailable']) {
+    const s = S({ prov: V(kind, 1, 17) });
+    check(`요약(${kind}): 자동 적용 0 · 업데이트 아님 · 보류를 기록`, [s.auto, s.updates, s.hold && s.hold.kind, s.hold && s.hold.auto, !!(s.hold && s.hold.line)], [0, false, kind, 2, true]);
+  }
+  check('요약: 보류여도 상류 릴리스가 더 높으면 알린다', S({ prov: V('diverged', 3, 2), upstreamVer: '6.1.0' }).updates, true);
+  check('요약: 정상 갱신은 종전과 같다(키까지)', S({ prov: V('forward', 12) }), S({}));
+  check('요약: 차이가 없으면 막힌 것도 없다', S({ prov: V('downgrade', 0, 5), plan: P({ changedSync: [], changedReview: [] }) }).hold, undefined);
+  check('요약: 출처 미상은 보류가 아니다', S({ prov: provenanceVerdict(null, null) }), S({}));
+
+  const R = o => renderProposal({ localVer: '6.0.0', upstreamVer: '6.0.0', changelog: CLP.replace(/6\.2\.0/g, '6.0.0'), plan: P(), guard: G, held: [], migrations: [], ...o });
+  const held = R({ prov: V('diverged', 1, 17) });
+  check('제안문(보류): 제목 바로 아래에 보류와 이유', /^# union-stack 업데이트 보류/.test(held) && /⏸/.test(held.split('\n').slice(0, 4).join('\n')) && /갈라졌다/.test(held), true);
+  check('제안문(보류): 그냥 --apply 를 승인안으로 내밀지 않는다', /승인하면: `node scripts\/template-update\.js --apply`/.test(held) || /자동 갱신\(sync\) \d+건/.test(held), false);
+  check('제안문(보류): 푸는 길 둘을 안내', /--seed <ref>/.test(held) && /--apply --allow-downgrade/.test(held), true);
+  check('제안문(보류): 이미 가진 변경을 "바뀐 것"으로 늘어놓지 않는다', /무엇이 바뀌었나/.test(held), false);
+  check('제안문(보류): 상류 릴리스가 더 높으면 바뀐 것을 보인다', /무엇이 바뀌었나/.test(renderProposal({ localVer: '6.0.0', upstreamVer: '6.2.0', changelog: CLP, plan: P(), guard: G, held: [], migrations: [], prov: V('diverged', 3, 2) })), true);
+  check('제안문: 조회 실패 보류는 다시 확인하라고 한다', /다시 확인/.test(R({ prov: V('unavailable') })), true);
+  check('제안문: 출처 미상 경고도 보인다(보류 아님)', /출처 미상/.test(R({ prov: provenanceVerdict(null, null) })) && /template-update\.js --apply`/.test(R({ prov: provenanceVerdict(null, null) })), true);
+  check('제안문: 정상 갱신은 종전과 바이트 동일', R({ prov: V('forward', 12) }) === R({}), true);
+
+  // 출처가 바뀌면 옛 출처로 낸 보류 판정은 무효다 — 안 지우면 --seed 로 푼 뒤에도 24h 동안 "보류"로 남는다.
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'tu-hold-'));
+  try {
+    fs.mkdirSync(path.join(t, '.union-stack'), { recursive: true });
+    const put = lastCheck => fs.writeFileSync(path.join(t, ANCHOR_PATH), JSON.stringify({ upstream: 'u', ref: 'main', blobs: { 'scripts/a.js': 'abc' }, source: SRC, reviewSeen: { 'AGENTS.md': 'R2' }, lastCheck }));
+    const next = sourceRecord({ commit: 'b'.repeat(40), dirty: false, describe: 'main', date: '2026-12-10' });
+    put({ at: 'x', updates: false, hold: { kind: 'diverged', auto: 2, line: 'l' } });
+    writeSource(t, next);
+    check('출처 변경: 보류 캐시를 버린다 · 나머지는 보존', [readLastCheck(t), readAnchor(t)], [null, { 'scripts/a.js': 'abc' }]);
+    put({ at: 'x', updates: true });
+    writeSource(t, next);
+    check('출처 변경: 보류가 아닌 캐시는 그대로', readLastCheck(t), { at: 'x', updates: true });
+  } finally { fs.rmSync(t, { recursive: true, force: true }); }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

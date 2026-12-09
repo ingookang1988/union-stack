@@ -11,3 +11,6 @@ eval/private/
 # lineage-tree output (TOOL-24) — generated view, never committed
 lineage-tree.html
 dashboard.html
+
+# notes a local secret vault leaves in place of a locked file (local paths, variable names) — PRO-34
+*.locked

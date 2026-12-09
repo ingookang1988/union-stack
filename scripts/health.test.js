@@ -221,6 +221,13 @@ check('gatherRetro(상류): 지표 7', (() => { const { gatherRetro } = require(
   check('실행할 것 없음 → "업데이트 있음" 아님 · 보존 포크·앵커 없음·확인된 review 를 숫자로', !/업데이트 있음/.test(idle.value) && /실행할 것 없음/.test(idle.value) && /보존 포크 2/.test(idle.value) && /앵커 없음 2/.test(idle.value) && /review 27 확인됨/.test(idle.value));
   const act = dimOf({ last: { at: '2026-10-19T00:00:00Z', updates: true, auto: 3, reviewNew: 1, migrations: 1, localVer: '6.0.0', upstreamVer: '6.0.0', forked: 2 } });
   check('실행 가능 → 자동 적용 · 새 review · ⚠ 를 앞에', /업데이트 있음 — 자동 적용 3 · 새 review 1 · ⚠ 마이그레이션 1/.test(act.value) && /--proposal/.test(act.note));
+  // [WO-33c-2] 보류([PRO-33] ③) — "업데이트 있음"도 "실행할 것 없음"도 아니다. 보류와 이유를 보인다
+  const hold = { kind: 'diverged', auto: 43, line: '⚠ 이력이 갈라졌다(대상 +1 · 출처 +17)' };
+  const onHold = dimOf({ last: { at: '2026-12-10T00:00:00Z', updates: false, auto: 0, localVer: '6.0.0', upstreamVer: '6.0.0', sync: 43, review: 58, reviewNew: 58, hold } });
+  check('보류 → 적용 보류 + 이유 + 막힌 건수', onHold.status === 'INFO' && /적용 보류/.test(onHold.value) && /갈라졌다/.test(onHold.value) && /43/.test(onHold.value));
+  check('보류 → "업데이트 있음"·"자동 적용"·"실행할 것 없음"·"최신"이 아니다', !/업데이트 있음|자동 적용|실행할 것 없음|최신/.test(onHold.value));
+  check('보류 → 승인 뒤 --apply 하라고 안내하지 않는다', /--proposal/.test(onHold.note) && !/승인 뒤 --apply/.test(onHold.note));
+  check('보류 + 상류 릴리스가 더 높음 → 버전도 보인다', /6\.1\.0/.test(dimOf({ last: { at: '2026-12-10T00:00:00Z', updates: true, auto: 0, localVer: '6.0.0', upstreamVer: '6.1.0', hold } }).value));
   check('구 캐시(auto 없음)도 읽는다', /업데이트 있음/.test(dimOf({ last: { at: '2026-10-19T00:00:00Z', updates: true, sync: 2, review: 1 } }).value));
   // [WO-29a-6] adopter census 차원(상류 자신만, INFO) — 마지막 회차 7일 초과면 회차 필요
   const cdim = c => computeHealth({ ...base, census: c }).dims.find(d => d.name === 'adopter census');
