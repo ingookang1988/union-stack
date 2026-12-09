@@ -14,6 +14,8 @@
 ##   and `node scripts/blocks-index.js --write` compiles those into the AGENTS.md block every session reads.
 ##   Rule of thumb: **most decisions carry no `blocks:`** — the field costs permanent bootstrap space,
 ##   so it is for the few directions that would otherwise be relitigated. See [TOOL-22].
+##   A proposal whose approval **invalidates earlier documents** carries `affects: [PLAN-01a, ARCH-02]` ([PRO-31]) —
+##   the starting list for the retroactive review (`decision-sweep`, see `project/_GUIDE.md`). Like `blocks:`, most carry none.
 ## This proposal-decision log *is* the substance of the "harness retrospective." No separate retro doc needed.
 
 ## Publishing strategy: an external community's issues/PRs *are* the externalized proposal tier.

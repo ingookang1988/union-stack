@@ -14,6 +14,8 @@ address:
   usage_addressing: "인구님"      # 부를 때 (TO)
   usage_referring: "인구님께서"   # 가리킬 때 (ABOUT)
 authority: maintainer   # advisory — 집행은 플랫폼(훅/권한)이 담당
+collaboration: []      # 확인된 지속 선호만; 가공 예시는 활성 사용자로 자동 선택되지 않는다
+candidates: []         # 추론 후보, 부트스트랩 제외
 ---
 
 # (예시) user profile — usr-example

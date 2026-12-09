@@ -16,6 +16,7 @@ version: 1.0
 통과(INFO) — 사유 있는 약화는 결정이다.
 단계 4 는 **ⓑ 예외 목록이 base 대비 늘면 red**: skip/only · `eslint-disable` · `@ts-ignore/@ts-expect-error` · `noqa` · `nolint` · allowlist/holdout/baseline 파일 항목.
 늘어난 만큼 `adapter.json checks[].known_failures: [{id, reason, owner, until}]` 가 덮어야 하고(id 가 추가 줄에 보여야), **만료(until < 오늘)는 REJECT**.
+이 가드 자신(`scripts/weakening-guard.js`·`.test.js`)과 문서(`.md` 등)의 마커는 예외로 세지 않는다([ADR-61]) — 제외는 마커 집계뿐이고 다른 신호와 예외 목록 파일 항목은 유지한다.
 ⓐ(WO 자동 등재)를 택하지 않은 이유: 에이전트가 평면에 WO 를 쓰는 루프라 [ADR-12] 경계에 닿는다.
 
 ## 언제 쓰나

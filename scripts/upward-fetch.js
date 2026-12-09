@@ -6,7 +6,7 @@
 // 종료코드([PRO-11] 계약): 0 = 맥락 있음 · 3 = CLARIFY(맥락 0건 — 차단 아님, 질문 병기) · 2 = 인자 오류.
 const { parseId, isUpstreamRef } = require('./zfs_util');
 const { buildIndex } = require('./zfs_index');
-const { upwardFetch, fetchOutcome } = require('./query');
+const { upwardFetch, fetchOutcome, supersededNote } = require('./query');
 const { OUTCOME } = require('./gate-contract');
 const { fetchExcerpts } = require('./section-fetch');
 const { load: loadAdapter } = require('./adapter');
@@ -37,7 +37,8 @@ if (json) { console.log(JSON.stringify({ ...r, outcome: o.outcome, question: o.q
 
 // 비규범 배너([PRO-12]): tier:draft 문서는 주입하되 구속력 없음을 명시(기본 제외가 아님 —
 // 방금 위임받아 쓴 초안이 다음 세션에 안 보이는 컨텍스트 기아를 막는다).
-const banner = d => (d.tier === 'draft' ? '  ⚠ tier:draft — 비규범(구속력 없음)' : '');
+// 무력화 배너([PRO-31] ④): 무력화된 문서도 주입하되 효력 없음과 근거 결정을 붙인다(문구는 query.js 한 벌).
+const banner = d => (d.tier === 'draft' ? '  ⚠ tier:draft — 비규범(구속력 없음)' : '') + supersededNote(d);
 
 console.log(`# Upward Fetching: ${r.id}`);
 console.log(`계보(조상 역산): ${r.chain.join(' → ')}${r.declared && r.declared.length ? `  · 선언 부모(frontmatter): ${r.declared.join(', ')}` : ''}\n`);

@@ -3,7 +3,7 @@
 // 템플릿 → 실제 프로젝트 1-샷 전환(온보딩 마찰 제거). 파괴적이라 dry-run 기본 + --apply.
 //
 //   node scripts/init.js --name "My Project" --slug my_project        # 미리보기(dry-run)
-//   node scripts/init.js --name "My Project" --slug my_project --apply # 실제 적용
+//   node scripts/init.js --name "My Project" --slug my_project --source <clean-template> --apply # 출처 대조 후 적용
 //   ... --apply --drop-template-bits   # 템플릿 전용 자산(누설가드·픽스처테스트·template-guard.yml)까지 제거
 //
 // 하는 일: 정체성 시딩(IDENTITY) · 더미(example) 제거 · 매니페스트 초기화 · package.json 이름/버전.
@@ -11,20 +11,10 @@
 const fs = require('fs');
 const path = require('path');
 const { walkFiles } = require('./fs_walk');
-const { HEAD: LEDGER_HEAD, isLedgerStore } = require('./ledger');
-const { prefixUpstreamRefs } = require('./ref-linter');
+const { classifyAsset, projectText, SEEDS } = require('./distribution-policy');
+const { execFileSync } = require('child_process');
 
-const KEEP_EXACT = new Set(['.union-stack/architecture/ARCH-00_zfs_naming.md']);
-const EXPLICIT_DUMMIES = new Set([
-  '.union-stack/reference/contracts/CON-00_test_infra_catalog.md',
-  '.union-stack/reference/contracts/CON-01_shared_types.md',
-]);
-const RESET_TARGETS = new Set([
-  '.union-stack/feature/live.md', '.union-stack/sprint/next.md', '.union-stack/sprint/HANDOFF.md',
-  '.union-stack/verification/derived/gap.md', '.union-stack/verification/derived/state.md',
-  '.union-stack/verification/raw/evidence.md', '.union-stack/verification/raw/receipts.md', '.union-stack/project/HISTORY.md',
-  '.union-stack/project/GRANTS.md', '.union-stack/archive_ledger.md',
-]);
+const RESET_TARGETS = SEEDS;
 const TEMPLATE_BITS = [
   'scripts/leakage-guard.js', 'scripts/leakage-guard.test.js',
   'scripts/zfs_index.test.js', '.github/workflows/template-guard.yml',
@@ -32,31 +22,31 @@ const TEMPLATE_BITS = [
 const IDENTITY_SRC = '.union-stack/project/IDENTITY_example.md';
 const IDENTITY_DST = '.union-stack/project/IDENTITY.md';
 
-const isGuide = p => /_GUIDE\.md$/.test(p);
-const isKeep = p => isGuide(p) || KEEP_EXACT.has(p);
-
 /**
  * 순수 계획 함수: 현재 파일 목록 → 수행할 작업 목록. (FS 비의존 → 테스트 용이)
  * files: repo-상대 '/' 경로 배열. opts: {name, slug, drop, upstreamOnly}
  * upstreamOnly: 상류 ship-manifest 의 상류 전용 목록 — drop 이면 함께 지운다([WO-29a-9]). 없으면 템플릿 비트만(현행).
  */
-function planOps({ name, slug, drop = false, files = [], upstreamOnly = [], cardImpl = {} }) {
+function planOps({ name, slug, drop = false, files = [], upstreamOnly = [], cardImpl = {}, manifest = null }) {
   const ops = [];
+  const context = { manifest: manifest || { upstreamOnly, shipped: null } };
   if (files.includes(IDENTITY_SRC)) ops.push({ op: 'identity', from: IDENTITY_SRC, to: IDENTITY_DST, name });
-  for (const f of files) {
+  for (const f of new Set(files)) {
     if (f === IDENTITY_SRC) continue;        // identity로 처리됨
+    const policy = classifyAsset(f, { ...context, impl: cardImpl[f] });
+    if (policy.role === 'shared-use') continue;
     if (RESET_TARGETS.has(f)) { ops.push({ op: 'reset', path: f }); continue; }
-    if (!f.startsWith('.union-stack/')) continue;
-    if (isKeep(f)) continue;                  // 가이드·ARCH-00 보존
-    // 원장 회전본([PRO-18])은 **상류의 결정 기록**이다. 머리는 RESET_TARGETS 가 비우는데
-    // 회전본을 두면 어답터가 상류 ADR 수십 건을 그대로 물려받는다(실측: init 후 24건 잔존).
-    if (isLedgerStore(f) && f !== LEDGER_HEAD) { ops.push({ op: 'delete', path: f }); continue; }
-    if (/example/i.test(path.posix.basename(f)) || EXPLICIT_DUMMIES.has(f)) {
-      ops.push({ op: 'delete', path: f });    // 더미 제거
-    }
+    if (f === '.union-stack/adapter.json') { ops.push({ op: 'adapter', path: f }); continue; }
+    if (policy.init === 'exclude') ops.push({ op: 'delete', path: f, upstreamOnly: policy.role === 'upstream' });
+    else if (policy.init === 'project') ops.push({ op: 'project', path: f });
+    else if (policy.role === 'unknown') ops.push({ op: 'hold', path: f, reason: policy.reason });
   }
   ops.push({ op: 'pkg', name: slug, version: '0.1.0' });
-  if (drop) for (const f of TEMPLATE_BITS) if (files.includes(f)) ops.push({ op: 'delete', path: f, templateBit: true });
+  if (drop) for (const f of TEMPLATE_BITS) if (files.includes(f)) {
+    const prior = ops.find(o => o.path === f);
+    if (prior) Object.assign(prior, { op: 'delete', templateBit: true });
+    else ops.push({ op: 'delete', path: f, templateBit: true });
+  }
   // 상류 전용 스크립트(eval·adopter-arm·adopter-census 등) — 남기면 어답터에 "지워도 된다" INFO 가 영구히 남고 census 약화 판별의 오탐 재료가 된다(B 미결 · [WO-29a-7]).
   if (drop) {
     const done = new Set(ops.filter(o => o.op === 'delete').map(o => o.path));
@@ -91,7 +81,7 @@ TODO: project-specific terms the agent must understand precisely.
 }
 const RESET_TEMPLATES = {
   '.union-stack/feature/live.md': '<!-- [Wiki] 라이브 제품 표면. 에이전트가 행 단위로 갱신. -->\n# Live Features\n| Feature | ZFS Ref | Status |\n|---|---|---|\n',
-  '.union-stack/sprint/next.md': '<!-- [Wiki] 활성 작업대. -->\n# Sprint — Active\n| WO | ZFS Ref | State |\n|---|---|---|\n',
+  '.union-stack/sprint/next.md': '<!-- [Wiki] 활성 작업대. -->\n# Sprint — Active\n<!-- worktable:begin -->\n<!-- worktable:end -->\n',
   '.union-stack/sprint/HANDOFF.md': '<!-- [Wiki] 세션 이어달리기. 세션을 마치는 에이전트가 덮어쓴다. -->\n# Handoff → next session\n\n## 1. Summary\n## 2. Changed locations (ID list)\n## 3. Next task (single entry point)\n## 4. Open / cautions\n## 5. Verification status\n',
   '.union-stack/verification/derived/gap.md': '<!-- [Wiki] 규범↔현실 괴리. 에이전트가 검증 후 기록. -->\n# Drift / Gap Log\n',
   '.union-stack/verification/derived/state.md': '<!-- [Wiki] 관찰된 현재 코드 구조. -->\n# Observed Structure\n',
@@ -103,10 +93,36 @@ const RESET_TEMPLATES = {
 };
 
 /** 리셋 템플릿(순수) — 새 프로젝트에는 상류 PRO 가 없으므로 상류 ID 는 [up:ID]([WO-29a-3]). 없으면 null. */
-function resetTemplate(p) { return RESET_TEMPLATES[p] == null ? null : prefixUpstreamRefs(RESET_TEMPLATES[p]); }
+function resetTemplate(p) { return RESET_TEMPLATES[p] == null ? null : require('./ref-linter').prefixUpstreamRefs(RESET_TEMPLATES[p]); }
 
-function apply(ops, root) {
+function gitAt(root, ...args) { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+function safeFile(root, rel) {
+  if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).some(p => p === '..' || p === '.')) throw new Error('unsafe path');
+  let at = root;
+  for (const part of rel.split(/[\\/]/)) { at = path.join(at, part); if (fs.existsSync(at) && fs.lstatSync(at).isSymbolicLink()) throw new Error('symlink path'); }
+  return at;
+}
+// Destructive clone conversion requires a separate, clean source checkout; --force never bypasses it.
+function preflight(ops, root, sourceRoot) {
+  if (!sourceRoot) throw new Error('--source <깨끗한 템플릿 체크아웃>가 필요하다');
+  const target = fs.realpathSync(root), source = fs.realpathSync(sourceRoot);
+  if (target.toLowerCase() === source.toLowerCase()) throw new Error('상류 자신은 초기화할 수 없다');
+  if (!fs.existsSync(path.join(source, IDENTITY_SRC))) throw new Error('source가 템플릿 체크아웃이 아니다');
+  if (gitAt(target, 'status', '--porcelain', '--untracked-files=no').trim()) throw new Error('대상 추적 파일이 변경되었다');
+  if (gitAt(source, 'status', '--porcelain', '--untracked-files=no').trim()) throw new Error('source 추적 파일이 변경되었다');
+  const tracked = new Set(gitAt(source, 'ls-files', '-z').split('\0').filter(Boolean));
+  const equal = (a, b) => fs.readFileSync(a, 'utf8').replace(/\r\n/g, '\n') === fs.readFileSync(b, 'utf8').replace(/\r\n/g, '\n');
   for (const o of ops) {
+    if (o.op === 'hold') throw new Error(`미분류 파일: ${o.path}`);
+    const p = o.from || o.path || (o.op === 'pkg' ? 'package.json' : null);
+    if (!tracked.has(p) || !equal(safeFile(source, p), safeFile(target, p))) throw new Error(`출처/정합 확인 실패: ${p}`);
+    if (o.op === 'identity' && fs.existsSync(safeFile(target, o.to))) throw new Error('대상 IDENTITY가 이미 존재한다');
+  }
+}
+function apply(ops, root, { sourceRoot } = {}) {
+  preflight(ops, root, sourceRoot); // all paths checked before the first write
+  for (const o of ops) {
+    if (o.op === 'project') continue; // project after deletion/reset, so indexes see target state
     if (o.op === 'identity') {
       fs.writeFileSync(path.join(root, o.to), identityScaffold(o.name));
       fs.rmSync(path.join(root, o.from), { force: true });
@@ -120,7 +136,15 @@ function apply(ops, root) {
       const j = JSON.parse(fs.readFileSync(pp, 'utf8'));
       j.name = o.name; j.version = o.version;
       fs.writeFileSync(pp, JSON.stringify(j, null, 2) + '\n');
+    } else if (o.op === 'adapter') {
+      fs.writeFileSync(path.join(root, o.path), JSON.stringify({ private: true }, null, 2) + '\n');
     }
+  }
+  for (const o of ops.filter(o => o.op === 'project' && o.path !== 'AGENTS.md')) {
+    const p = path.join(root, o.path); fs.writeFileSync(p, projectText(o.path, fs.readFileSync(p, 'utf8'), root));
+  }
+  if (ops.some(o => o.op === 'project' && o.path === 'AGENTS.md')) {
+    const p = path.join(root, 'AGENTS.md'); fs.writeFileSync(p, projectText('AGENTS.md', fs.readFileSync(p, 'utf8'), root));
   }
 }
 
@@ -155,7 +179,7 @@ function adoptMain(argv, get) {
   return 0;
 }
 
-function main(argv = process.argv.slice(2)) {
+function main(argv = process.argv.slice(2), root = path.resolve(__dirname, '..')) {
   const get = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
   if (argv.includes('--adopt')) return adoptMain(argv, get);
   const name = get('--name');
@@ -163,17 +187,18 @@ function main(argv = process.argv.slice(2)) {
   const drop = argv.includes('--drop-template-bits');
   const doApply = argv.includes('--apply');
   if (!name || !slug) {
-    console.error('사용법: node scripts/init.js --name "Project Name" [--slug slug] [--apply] [--drop-template-bits] [--force]');
+    console.error('사용법: node scripts/init.js --name "Project Name" [--slug slug] [--apply] [--drop-template-bits] [--source <clean-template>]');
     return 2;
   }
-  const root = path.resolve(__dirname, '..');
   // 이미 init된 레포에서 재실행하면 축적된 HISTORY·원장이 더미로 리셋된다(append-only 파괴).
-  // Fail-close: --force 없이는 dry-run/--apply 모두 진행하지 않는다.
-  if (!fs.existsSync(path.join(root, IDENTITY_SRC)) && !argv.includes('--force')) {
-    console.log('이미 init된 것으로 보임(IDENTITY_example.md 없음). 변경 없음. 재실행이 정말 필요하면 --force (매니페스트가 리셋됨).');
+  // 이미 초기화된 프로젝트는 --force 여부와 관계없이 변경하지 않는다.
+  if (!fs.existsSync(path.join(root, IDENTITY_SRC))) {
+    console.log('이미 init된 것으로 보임(IDENTITY_example.md 없음). 변경 없음. --force도 프로젝트 내용을 초기화하지 않는다.');
     return 0;
   }
-  const files = []; listFiles('.union-stack', root, files);
+  let files;
+  try { files = gitAt(root, 'ls-files', '-z').split('\0').filter(Boolean); }
+  catch { files = []; listFiles('', root, files); }
   ['package.json', '.github/workflows/template-guard.yml',
    'scripts/leakage-guard.js', 'scripts/leakage-guard.test.js', 'scripts/zfs_index.test.js']
     .forEach(f => { if (fs.existsSync(path.join(root, f))) files.push(f); });
@@ -185,7 +210,8 @@ function main(argv = process.argv.slice(2)) {
     if (!/^\.union-stack\/reference\/tools\/TOOL-.*\.md$/.test(f)) continue;
     try { const m = fs.readFileSync(path.join(root, f), 'utf8').match(/^impl:\s*(\S+)/m); if (m) cardImpl[f] = m[1]; } catch { /* 없음 */ }
   }
-  const ops = planOps({ name, slug, drop, files, upstreamOnly, cardImpl });
+  const manifest = require('./ship-manifest').readManifest(root);
+  const ops = planOps({ name, slug, drop, files, upstreamOnly, cardImpl, manifest });
   console.log(`# union-stack init — ${name} (${slug})${drop ? ' [drop-template-bits]' : ''}`);
   for (const o of ops) {
     const label = o.op === 'identity' ? `identity → ${o.to}` :
@@ -193,7 +219,8 @@ function main(argv = process.argv.slice(2)) {
     console.log(`  ${doApply ? '✓' : '·'} ${label}`);
   }
   if (!doApply) { console.log('\n(dry-run) 적용하려면 --apply 추가. IDENTITY의 TODO를 채우고 첫 PLAN을 작성한 뒤 `npm run lint`.'); return 0; }
-  apply(ops, root);
+  try { apply(ops, root, { sourceRoot: get('--source') }); }
+  catch (e) { console.error(`init HOLD — 초기화 중단: ${e.message}`); return 4; }
   // 드롭으로 카드가 줄면 AGENTS.md 의 tools-index 생성 블록이 낡는다 — 생성 블록이므로 여기서 다시 만든다(앵커 시딩 전에: 앵커가 새 본문을 기록하도록).
   if (drop && ops.some(o => o.upstreamOnly)) {
     try {
@@ -211,7 +238,7 @@ function main(argv = process.argv.slice(2)) {
     const tu = require('./template-update');
     let ver = null;
     try { ver = tu.parseChangelogVersion(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')); } catch { /* 없으면 미상 */ }
-    tu.seedAnchor(root, `clone@${ver || 'unknown'}`);
+    tu.seedAnchor(root, `clone@${ver || 'unknown'}`, get('--source'));
     console.log(`  ✓ 정합 앵커 시딩: ${tu.ANCHOR_PATH}`);
   } catch (e) {
     console.error(`  ! 정합 앵커 시딩 실패(치명적 아님): ${e.message}`);
@@ -220,6 +247,6 @@ function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-module.exports = { planOps, resetTemplate, main, RESET_TARGETS, TEMPLATE_BITS };
+module.exports = { planOps, resetTemplate, main, apply, preflight, RESET_TARGETS, TEMPLATE_BITS };
 
 if (require.main === module) process.exit(main());

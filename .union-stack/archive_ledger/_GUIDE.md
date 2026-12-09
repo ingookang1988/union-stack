@@ -26,5 +26,9 @@
   append-only, so a rotated entry is exactly as protected as it was in the head. Files here that do
   not match that name (like this guide) are not entry stores and are not append-only.
 
+- **Meta rows travel on their own ID.** `  - [ADR-N] blocks: "…"`, `affects: "…"`, `supersedes: "…"` ([PRO-14], [PRO-31]) are
+  attributed by the `[ADR-N]` on their own line, not by position. Since the ledger is append-only, a later judgement is
+  recorded by **appending** such a row — it may sit far from its entry and rotate in a different shard, and still resolves.
+
 ## Files
 - `ADR-<first>_<last>.md` — rotated blocks, oldest first. Empty in the template until the first rotation.

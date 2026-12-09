@@ -41,6 +41,27 @@ But as three files in one *folder*, not one *file* — they move at different ve
 > Rule 1 is **enforced**, not just declared: `node scripts/history-linter.js` Fail-closes (exit 1) on any
 > turning point whose reason cell is empty. (No-op when HISTORY.md is absent — history accretes over time.)
 
+### After a turning point — the retroactive review ([PRO-31])
+Listing a decision changes nothing by itself: earlier documents keep reading as current, and Upward Fetching keeps
+injecting them. So a decision that **invalidates earlier documents** (a pivot here, or any ADR/PRO) is followed by one review:
+1. **Declare** what it touches on the decision record — a ledger meta row `  - [ADR-N] affects: "PLAN-01a, ARCH-02"`
+   (same grammar as `blocks:`) or proposal frontmatter `affects: [...]`. A HISTORY row cites its ADR; the declaration lives on the ADR.
+   Most tactical decisions declare nothing.
+2. **Collect** candidates: `node scripts/decision-sweep.js <decision ID>` ([TOOL-38], read-only) — declared documents, their
+   blast radius, and documents citing them. The agent may preview with `--affects` before the declaration is written.
+3. **A human fills the disposition column**: keep / edit / supersede / archive. An empty cell is *pending*, not "keep".
+   A citation is a mention, not proof of dependency — the table lists candidates, it does not judge.
+4. **Apply only what was judged**, under the usual permission tiers:
+   - editable document superseded → its frontmatter `status: Superseded` + `superseded_by: <decision ID>`; the body stays.
+   - append-only record (meeting, analysis) superseded → never edit it; add a ledger meta row
+     `  - [ADR-N] supersedes: "MTG-01a, ANL-02"` and the index derives the status.
+   - archive = supersede, then move to that domain's `archived/`. Nothing is deleted — the reason it was dropped is the anti-regression evidence.
+5. **Keep the filled table** as an `ANL-*` record (append-only) sharing the lineage of the main affected plan.
+6. Regenerate views (`work-close --table --write`) and carry the count of pending rows in HANDOFF.
+
+A superseded document is still loaded as context, flagged `⚠ superseded by [ID]` — a warning, not a ban (rule 2 above).
+No automatic rewrite, ever: which documents a decision really invalidates is a judgement ([ADR-12]).
+
 ## How to use
 - Inject IDENTITY once at session start. Reference roadmap·HISTORY when direction judgment / anti-regression is needed.
 

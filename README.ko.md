@@ -127,7 +127,7 @@ git clone <this-repo> my-project && cd my-project
 
 # 2. 스캐폴딩 — 정체성 시딩·더미 제거·매니페스트 초기화 (미리보기 후 적용)
 node scripts/init.js --name "My Project"            # dry-run: 계획만 출력
-node scripts/init.js --name "My Project" --apply    # 적용 (--drop-template-bits 추가 시 템플릿 전용 자산까지 제거)
+node scripts/init.js --name "My Project" --source <깨끗한-템플릿-체크아웃> --apply    # 별도 원본과 대조 후 적용; --drop-template-bits로 템플릿 전용 검사 제거
 
 # 3. IDENTITY의 TODO를 채우고, .union-stack/architecture/ 에 아키텍처 규범을,
 #    .union-stack/plan/ 에 첫 기획을 작성

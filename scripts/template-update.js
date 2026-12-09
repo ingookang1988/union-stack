@@ -38,6 +38,7 @@ const crypto = require('crypto');
 const { walkFiles } = require('./fs_walk');
 const { OUTCOME } = require('./gate-contract');
 const { TEMPLATE_BITS } = require('./init');
+const { classifyAsset } = require('./distribution-policy');
 const { load: loadAdapter, isTemplateRepo } = require('./adapter');
 const { readManifest, parseManifest, requireSymbols, exportKeys, MANIFEST: SHIP_MANIFEST } = require('./ship-manifest');
 
@@ -48,26 +49,7 @@ const UPSTREAM = 'ingookang1988/union-stack';
 const API = `https://api.github.com/repos/${UPSTREAM}`;
 const RAW = `https://raw.githubusercontent.com/${UPSTREAM}`;
 
-// 카테고리 규칙 — 첫 매칭이 이긴다.
-//   sync   : 실행 자산·이력 문서. 어답터 커스터마이즈 전제가 없어 자동 갱신 안전.
-//   review : 규범·가이드. 어답터가 고쳤을 수 있고 상류 변경 = 규칙 변경이므로 인간이 diff를 보고 반영.
-const SYNC_RULES = [
-  /^scripts\/[^/]+\.js$/,
-  // 배송 매니페스트([TOOL-34]) — 자신이 sync 여야 어답터가 다음 화이트리스트를 받는다.
-  /^scripts\/ship-manifest\.json$/,
-  /^\.github\/workflows\/harness\.yml$/,
-  /^\.github\/workflows\/template-guard\.yml$/,
-  // 하네스 컨테이너([TOOL-27]). **이름이 어답터의 앱 파일과 겹치지 않는 것**이 sync 안전의 전제다 —
-  // 루트 `Dockerfile`·`docker-compose.yml` 이었다면 이 규칙이 남의 배포를 덮어썼다([ADR-46]).
-  /^ci\/Dockerfile$/, /^docker-compose\.harness\.yml$/,
-  /^CHANGELOG\.md$/, /^MIGRATION\.md$/, /^DESIGN_RATIONALE\.md$/,
-];
-const REVIEW_RULES = [
-  /^AGENTS\.md$/, /^README(\.ko)?\.md$/, /^package\.json$/,
-  /^\.union-stack\/.*_GUIDE\.md$/,
-  /^eval\/(PROTOCOL|CALIBRATION)\.md$/,
-];
-
+// 파일 역할·배송 정책은 distribution-policy가 소유한다.
 /** 글롭 → 정규식(순수): `**` 는 경로 구간 횡단, `*` 는 구간 안, `?` 는 한 글자. '/' 구분자. */
 function matchGlob(glob, p) {
   const g = String(glob || '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -92,9 +74,8 @@ function classifyPath(p, ctx = null) {
     if (Array.isArray(m.shipped)) return m.shipped.includes(p) ? 'sync' : null; // 열거된 파일 — 글롭이 겹쳐도 sync 우선
   }
   if (owned) return null;
-  if (SYNC_RULES.some(r => r.test(p))) return 'sync';
-  if (REVIEW_RULES.some(r => r.test(p))) return 'review';
-  return null;
+  const policy = classifyAsset(p, { ...(ctx || {}), legacyScripts: ctx == null });
+  return policy.update === 'ignore' ? null : policy.update;
 }
 
 /** localOwned 글롭이 매니페스트의 배송 파일을 덮는 충돌(순수) — sync 가 이기지만 어답터에게 알린다. */
@@ -281,8 +262,8 @@ function localTemplateFiles(root, ctx = localCtx(root)) {
     try { out[rel] = gitBlobShas(fs.readFileSync(path.join(root, rel), 'utf8')); } catch { /* 바이너리/삭제 경합 무시 */ }
   };
   // ci/ 와 루트 컨테이너 파일도 걷는다 — 빠뜨리면 로컬에 있어도 매 dry-run "신규 sync" 로 재등장하고 --apply 마다 다시 쓴다(어답터 A 실측).
-  ['scripts', '.github/workflows', 'eval', '.union-stack', 'ci'].forEach(d => walkFiles(root, d, record));
-  ['AGENTS.md', 'README.md', 'README.ko.md', 'package.json', 'CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml']
+  ['scripts', '.github/workflows', 'eval', '.union-stack', 'ci', '.claude'].forEach(d => walkFiles(root, d, record));
+  ['AGENTS.md', 'README.md', 'README.ko.md', 'package.json', 'CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml', '.gitignore', '.gitattributes', '.mcp.json', 'CLAUDE.md']
     .forEach(f => { if (fs.existsSync(path.join(root, f))) record(f); });
   return out;
 }
@@ -321,8 +302,17 @@ function writeAnchor(root, ref, upstreamMap, writtenPaths) {
  * `init.js` 가 호출한다(네트워크 없이 성립하는 유일한 앵커 지점). 이게 없으면 첫 `--apply` 에서
  * 전 파일이 `unknown` 이 되어 아무것도 갱신되지 않는다 — 신규 어답터에게 그건 부당한 마찰이다.
  */
-function seedAnchor(root, ref = 'clone') {
-  writeAnchorRaw(root, ref, localTemplateFiles(root));
+function seedAnchor(root, ref = 'clone', sourceRoot = null) {
+  const ctx = localCtx(root), files = localTemplateFiles(root, ctx), blobs = {};
+  for (const [p, shas] of Object.entries(files)) {
+    if (classifyPath(p, ctx) !== 'sync') continue;
+    if (sourceRoot) {
+      try { if (!gitBlobShas(fs.readFileSync(path.join(sourceRoot, p), 'utf8')).some(s => shas.includes(s))) continue; }
+      catch { continue; }
+    }
+    blobs[p] = shas;
+  }
+  writeAnchorRaw(root, ref, blobs);
 }
 
 function readSyncFile(root) {

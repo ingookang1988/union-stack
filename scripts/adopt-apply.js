@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const { RULES } = require('./adopt-map');
 const { isValidName, parse } = require('./zfs_util');
 const { walkFiles } = require('./fs_walk');
+const { classifyAsset, projectText, SEEDS } = require('./distribution-policy');
 
 const LINK_HEADING = '## 이식 원문(원래 경로 — 사람이 옮겨 적는다)';
 const IDENTITY_RE = /^\.union-stack\/project\/IDENTITY[^/]*\.md$/;
@@ -103,17 +104,15 @@ function linkSection(txt, froms) {
 
 /** 배송 목록: 상류 체크아웃에서 sync 범주로 분류되는 파일(스크립트는 매니페스트 열거분만 · 상류 전용 제외 · .union-stack 콘텐츠·review 제외). */
 function deliveryList(upstreamRoot) {
-  const { classifyPath } = require('./template-update');   // 지연: template-update → init → (지연) adopt-apply 순환 방지
   const { readManifest } = require('./ship-manifest');
   const ctx = { manifest: readManifest(upstreamRoot), localOwned: [], upstreamIgnored: [] };
   const out = [];
-  const record = rel => { if (classifyPath(rel, ctx) === 'sync') out.push(rel); };
-  ['scripts', '.github/workflows', 'ci'].forEach(d => walkFiles(upstreamRoot, d, record));
-  ['CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml'].forEach(f => { if (fs.existsSync(path.join(upstreamRoot, f))) record(f); });
+  const record = rel => { if (['copy', 'project'].includes(classifyAsset(rel, ctx).adopt)) out.push(rel); };
+  ['scripts', '.github/workflows', 'ci', '.union-stack'].forEach(d => walkFiles(upstreamRoot, d, record));
+  ['AGENTS.md', 'CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md', 'docker-compose.harness.yml'].forEach(f => { if (fs.existsSync(path.join(upstreamRoot, f))) record(f); });
   return out.sort();
 }
 
-const same = (a, b) => { try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; } };
 const writeIfAbsent = (abs, txt) => { if (fs.existsSync(abs)) return false; fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, txt); return true; };
 
 /** file 자리의 바탕 — 없으면 init 의 리셋 템플릿(원장·HISTORY·HANDOFF), IDENTITY 는 최소 틀. */
@@ -131,6 +130,9 @@ function git(cwd, ...args) { return execFileSync('git', args, { cwd, encoding: '
  */
 function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'), write = false } = {}) {
   const rows = (planJson && Array.isArray(planJson.rows)) ? planJson.rows : [];
+  if (fs.realpathSync(target).toLowerCase() === fs.realpathSync(upstreamRoot).toLowerCase()) {
+    console.error('상류 자신은 이식 대상이 아니다'); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] };
+  }
   try { git(target, 'rev-parse', '--is-inside-work-tree'); } catch { console.error(`init --adopt --plan: ${target} 는 git 작업 트리가 아니다(이력 보존은 git mv 에 기댄다)`); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] }; }
   if (write && git(target, 'status', '--porcelain').trim()) { console.error('init --adopt --apply: 대상의 git 작업 트리가 깨끗하지 않다 — 커밋하거나 stash 한 뒤 다시(되돌릴 지점이 커밋 하나여야 한다)'); return { code: 2, ops: [], skipped: [], delivered: [], conflicts: [] }; }
 
@@ -139,8 +141,11 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   const ops = buildOps(selected, { exists });
   const delivery = deliveryList(upstreamRoot);
   const deliverable = delivery.filter(p => !exists(p));
-  const conflicts = delivery.filter(p => exists(p) && !same(path.join(upstreamRoot, p), path.join(target, p)));
-  const guides = []; walkFiles(upstreamRoot, '.union-stack', rel => { if (/_GUIDE\.md$/.test(rel) && !exists(rel)) guides.push(rel); });
+  const ctx = { manifest: require('./ship-manifest').readManifest(upstreamRoot) };
+  const projected = p => classifyAsset(p, ctx).adopt === 'project';
+  const expected = p => projected(p) ? projectText(p, fs.readFileSync(path.join(upstreamRoot, p), 'utf8'), target) : fs.readFileSync(path.join(upstreamRoot, p), 'utf8');
+  const conflicts = delivery.filter(p => exists(p) && fs.readFileSync(path.join(target, p), 'utf8') !== expected(p));
+  const guides = deliverable.filter(p => p.endsWith('/_GUIDE.md'));
 
   const mv = ops.filter(o => o.op === 'mv'), links = ops.filter(o => o.op === 'link'), skips = ops.filter(o => o.op === 'skip'), confl = ops.filter(o => o.op === 'conflict');
   console.log(`# union-stack 이식 적용${write ? '' : '(dry-run)'} — 행 ${rows.length} · 적용 ${selected.length}(mv ${mv.length} · 링크 자리 ${links.length} · 이미 옮김 ${skips.length}${confl.length ? ` · ⚠ 자리 충돌 ${confl.length}` : ''}) · 건너뜀 ${skipped.length}\n`);
@@ -153,9 +158,9 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   if (!write) { console.log('\n(dry-run — 쓰지 않았다. 적용: 같은 명령에 --apply. 적용 뒤 `git status` 로 보고 커밋한다.)'); return { code: 0, ops, skipped, delivered: deliverable, conflicts }; }
 
   // ① 배송(복사 — 상류는 읽기만)
-  for (const p of deliverable) { const abs = path.join(target, p); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, p), abs); }
-  // ② 골격 — 상류의 모든 _GUIDE 를 같은 자리에(디렉터리가 함께 생긴다)
-  for (const g of guides) { const abs = path.join(target, g); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, g), abs); }
+  for (const p of deliverable.filter(p => !projected(p))) { const abs = path.join(target, p); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.copyFileSync(path.join(upstreamRoot, p), abs); }
+  // ② 골격은 상류 값이 아닌 생성 원천에서, 기존 대상은 보존한다.
+  for (const p of [...SEEDS, '.union-stack/project/IDENTITY.md']) writeIfAbsent(path.join(target, p), seedFor(p));
   // ③ 옮기기 + 인덱스 스테이징(= git mv 와 같은 결과: rename 으로 잡히고 `git log --follow` 가 원 커밋에 닿는다).
   //    행마다 `git mv` 를 띄우면 Windows 에서 1행 ≈ 1초 — OSS 실측(TSC 396 행) 6분. 파일시스템 rename 뒤 `git add` 1회(경로는 stdin — 인자 길이 한계 회피).
   for (const o of mv) { fs.mkdirSync(path.dirname(path.join(target, o.to)), { recursive: true }); fs.renameSync(path.join(target, o.from), path.join(target, o.to)); }
@@ -173,10 +178,13 @@ function apply(target, planJson, { upstreamRoot = path.resolve(__dirname, '..'),
   // private:true — 누설 가드는 공개 템플릿 보호용이라 실콘텐츠 레포에서는 의미가 반전된다(OSS 실측 TSC: 적용 직후 leakage FAIL 343). 공개 템플릿을 만드는 쪽이면 사람이 끈다.
   const draft = { private: true, statusMap: a.statusMap || {}, sections: a.sections || {}, localOwned: [...new Set([...(a.localOwned || []), ...conflicts])].filter(p => !shippedSet.has(p) || conflicts.includes(p)).sort() };
   writeIfAbsent(path.join(target, '.union-stack/adapter.json'), JSON.stringify(draft, null, 2) + '\n');
+  // 원문 이동과 seed 뒤 투영한다. AGENTS의 색인은 설치된 카드·대상 결정만 본다.
+  for (const p of deliverable.filter(p => projected(p) && p !== 'AGENTS.md')) writeIfAbsent(path.join(target, p), expected(p));
+  if (deliverable.includes('AGENTS.md')) writeIfAbsent(path.join(target, 'AGENTS.md'), expected('AGENTS.md'));
   // ⑥ 정합 앵커 — 배송한 파일은 정의상 상류와 동일
   const tu = require('./template-update');
   let ver = null; try { ver = tu.parseChangelogVersion(fs.readFileSync(path.join(upstreamRoot, 'CHANGELOG.md'), 'utf8')); } catch { /* 미상 */ }
-  tu.seedAnchor(target, `adopt@${ver || 'unknown'}`);
+  tu.seedAnchor(target, `adopt@${ver || 'unknown'}`, upstreamRoot);
   console.log(`\n  ✓ 배송 ${deliverable.length} · _GUIDE ${guides.length} · git mv ${mv.length} · 링크 ${links.length} · adapter.json · 앵커 ${tu.ANCHOR_PATH}(adopt@${ver || 'unknown'})`);
   // ⑦ 린트 1회 — 보고만
   for (const [label, args] of [['zfs-linter', ['scripts/zfs-linter.js']], ['work-close --table --write', ['scripts/work-close.js', '--table', '--write']]]) {

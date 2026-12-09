@@ -187,5 +187,46 @@ check('preflight: --allow-no-git → 경고 후 통과(0)',
 check('preflight: --allow-no-git 이어도 검사는 수행 안 함',
   preflight({ gitRoot: null, controlPlaneInRepo: false }, { allowNoGit: true }).ok, false);
 
+// --- rename 우회 (실 git 픽스처) ---
+// 실측 결함: `git diff --numstat` 은 rename 을 `dir/{a.md => b.md}` 한 줄로 낸다. 그 문자열은 어느
+// append-only 규칙에도 안 맞아 `other` 로 분류됐고, 원장을 rename 하면서 항목을 지워도 통과했다.
+// 순수 함수 테스트로는 안 잡힌다(결함이 git 어댑터에 있다) — 그래서 실 저장소에서 잰다.
+{
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const { execFileSync } = require('child_process');
+  const { readChanges } = require('./permission-guard');
+  const LEDGER_ROWS = [1, 2, 3, 4].map(n => `- [2026-01-0${n}][ADR-0${n + 1}]: 결정 ${n} — 유사도 판정에 충분한 길이의 본문`);
+  const MTG_ROWS = ['a', 'b', 'c', 'd'].map(x => `- 회의 결정 ${x} — 유사도 판정에 충분한 길이의 본문`);
+  const MTG = '.union-stack/plan/meetings/MTG-01_x.md';
+  const rulesAfter = prep => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-rename-'));
+    const g = (...a) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a],
+      { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const put = (rel, lines) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), lines.join('\n') + '\n'); };
+    try {
+      g('init', '-q'); g('config', 'user.email', 't@example.invalid'); g('config', 'user.name', 't');
+      put(LEDGER, ['# Ledger', ...LEDGER_ROWS]); put(MTG, ['# MTG', ...MTG_ROWS]);
+      g('add', '-A'); g('commit', '-qm', 'init');
+      prep({ dir, g, put });
+      g('add', '-A');
+      return findViolations(readChanges(null, { cwd: dir })).map(x => x.rule);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  check('rename: 원장을 평면 밖으로 옮김 → REJECT',
+    rulesAfter(({ g }) => g('mv', LEDGER, '.union-stack/old_ledger.md')), ['append-only']);
+  check('rename: 평면 밖으로 옮기며 항목 삭제 → REJECT',
+    rulesAfter(({ g, put }) => { g('mv', LEDGER, '.union-stack/old_ledger.md'); put('.union-stack/old_ledger.md', ['# Ledger', LEDGER_ROWS[0], LEDGER_ROWS[2], LEDGER_ROWS[3]]); }),
+    ['append-only']);
+  check('rename: 평면 안에서 옮기며 항목 삭제 → REJECT',
+    rulesAfter(({ g, put }) => { g('mv', MTG, '.union-stack/plan/meetings/MTG-02_y.md'); put('.union-stack/plan/meetings/MTG-02_y.md', ['# MTG', MTG_ROWS[0], MTG_ROWS[2], MTG_ROWS[3]]); }),
+    ['append-only']);
+  // 회귀 방지: 잃은 것이 없는 이동은 계속 통과해야 한다([PRO-18] 회전).
+  check('rename: 평면 안 무손실 rename → 위반 0',
+    rulesAfter(({ g }) => g('mv', MTG, '.union-stack/plan/meetings/MTG-02_y.md')), []);
+  check('회전: 머리 → 회전본 축자 이동 → 위반 0',
+    rulesAfter(({ put }) => { put('.union-stack/archive_ledger/ADR-02_03.md', ['# Shard', LEDGER_ROWS[0], LEDGER_ROWS[1]]); put(LEDGER, ['# Ledger', LEDGER_ROWS[2], LEDGER_ROWS[3]]); }),
+    []);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
