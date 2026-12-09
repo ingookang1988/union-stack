@@ -433,6 +433,8 @@ function writeAnchorRaw(root, ref, blobs, source = undefined) {
   // 출처(source, [PRO-33] ②)도 같다: 호출자가 새 출처를 주지 않으면 기존 값을 보존한다(update 의 재기록이 출처를 지우지 않게).
   const { upstream: _u, ref: _r, blobs: _b, source: prevSource, ...rest } = readSyncFile(root);
   const src = source === undefined ? prevSource : source;
+  // 보류 판정은 **옛 출처**로 낸 것이다 — 출처가 바뀌면 버린다([WO-33c-2]). 안 버리면 `--seed` 로 푼 뒤에도 health 가 TTL 동안 "보류"라 한다.
+  if (source !== undefined && rest.lastCheck && rest.lastCheck.hold) delete rest.lastCheck;
   writeSyncFile(root, { upstream: UPSTREAM, ref, blobs, ...(src ? { source: src } : {}), ...rest });
 }
 
@@ -446,19 +448,24 @@ const PROPOSAL_ITEMS_CAP = 15; // 버전별 항목 상한 — 제안문은 결�
  * updates = **실행 가능 항목이 있을 때만**([WO-29a-4] — 5회차 실측: 3곳 모두 실행할 것 없이 상시 "업데이트 있음"):
  *   자동 적용 대상(sync − 분기 − 앵커 없음 − HOLD) > 0 · 아직 안 본 review 변화 > 0 · ⚠ 마이그레이션 > 0 · 릴리스 버전 뒤처짐.
  * 보존 포크·앵커 없음·HOLD·이미 본 review 는 숫자로만 남는다(INFO). "본" = reviewSeen(path → 상류 sha, --apply·--ack-review 가 기록).
+ * 출처 판정이 보류([PRO-33] ③)면 `--apply` 가 아무것도 안 바꾸고 review 차이도 갱신이 아닐 수 있다 → 둘 다 세지 않고 `hold` 로 남긴다([WO-33c-2]).
+ * 조용히 0 으로 만들면 "최신"으로 읽히므로 막힌 건수와 이유를 싣는다. 차이가 하나도 없으면 막힌 것도 없다(hold 없음).
  */
-function checkSummary({ ref, localVer, upstreamVer, plan, guard, held = [], migrations = [], upstreamMap = {}, reviewSeen = {} }, now = Date.now()) {
+function checkSummary({ ref, localVer, upstreamVer, plan, guard, held = [], migrations = [], upstreamMap = {}, reviewSeen = {}, prov = null }, now = Date.now()) {
   const syncPaths = [...plan.changedSync, ...plan.newSync];
   const reviewPaths = [...plan.changedReview, ...plan.newReview];
   const skip = new Set([...guard.modified, ...guard.unknown, ...held.map(h => h.file)]);
-  const auto = syncPaths.filter(p => !skip.has(p)).length;
+  const applicable = syncPaths.filter(p => !skip.has(p)).length;
+  const hold = !!(prov && prov.hold) && syncPaths.length + reviewPaths.length > 0;
+  const auto = hold ? 0 : applicable;
   const reviewNew = reviewPaths.filter(p => !upstreamMap[p] || reviewSeen[p] !== upstreamMap[p]).length;
   const behind = !!(localVer && upstreamVer && cmpVersions(localVer, upstreamVer) < 0);
   return {
     at: new Date(now).toISOString(), ref, localVer: localVer || null, upstreamVer: upstreamVer || null,
-    updates: behind || auto > 0 || reviewNew > 0 || migrations.length > 0,
+    updates: behind || auto > 0 || (!hold && reviewNew > 0) || migrations.length > 0,
     auto, sync: syncPaths.length, review: reviewPaths.length, reviewNew, held: held.length,
     forked: guard.modified.length, unknown: guard.unknown.length, migrations: migrations.length,
+    ...(hold ? { hold: { kind: prov.kind, line: prov.line, auto: applicable } } : {}),
   };
 }
 
@@ -528,14 +535,17 @@ function changelogSince(txt, fromVer, toVer, { includeUnreleased = false } = {})
 }
 
 /** 순수: 사람에게 보일 제안문. 적용은 사람 승인 뒤([ADR-12]) — 이 문서는 결정 재료다. */
-function renderProposal({ localVer, upstreamVer, changelog, plan, guard, held = [], migrations = [] }) {
+function renderProposal({ localVer, upstreamVer, changelog, plan, guard, held = [], migrations = [], prov = null }) {
   const sync = [...plan.changedSync, ...plan.newSync];
   const review = [...plan.changedReview, ...plan.newReview];
   const behind = localVer && upstreamVer && cmpVersions(localVer, upstreamVer) < 0;
   if (!behind && !sync.length && !review.length) return `union-stack 상류 업데이트 없음 — 최신(${localVer || '?'}).\n`;
-  const L = [`# union-stack 업데이트 제안 — ${localVer || '?'} → ${upstreamVer || '?'}`, ''];
+  const hold = !!(prov && prov.hold);
+  const L = [`# union-stack 업데이트 ${hold ? '보류' : '제안'} — ${localVer || '?'} → ${upstreamVer || '?'}`, ''];
+  // 출처 경고는 맨 위([PRO-33] ③) — 사람이 결정 재료로 읽는 것은 이 문서다([WO-33c-2]: 여기에만 빠져 있어 보류인 갱신을 승인하라고 권했다).
+  if (prov && prov.warn) L.push(`> ${hold ? '⏸' : '⚠'} ${prov.warn}`, '');
   const since = changelogSince(changelog, localVer, upstreamVer, { includeUnreleased: sync.length + review.length > 0 });
-  if (since.length) {
+  if (since.length && (!hold || behind)) { // 보류 + 같은 버전이면 이미 가진 변경을 "바뀐 것"으로 늘어놓게 된다
     L.push('## 무엇이 바뀌었나(상류 CHANGELOG)');
     for (const s of since) {
       L.push(s.ver === 'Unreleased' ? '- **미릴리스(상류 main — 일부는 이미 받았을 수 있다)**' : `- **${s.ver}**`);
@@ -551,6 +561,15 @@ function renderProposal({ localVer, upstreamVer, changelog, plan, guard, held = 
   }
   const heldSet = new Set(held.map(h => h.file));
   const auto = sync.filter(p => !guard.modified.includes(p) && !guard.unknown.includes(p) && !heldSet.has(p));
+  if (hold) {
+    L.push('## 지금 상태', '- `--apply` 는 파일을 하나도 바꾸지 않는다.',
+      `- 대상과 다른 파일: sync ${sync.length}건 · review ${review.length}건 — 갱신이 아니라 **이 레포가 더 새것이라서** 다를 수 있다.`,
+      '', '## 결정',
+      prov.kind === 'unavailable' ? '- 권고: 네트워크·레이트리밋을 보고 다시 확인한다.' : '- 권고: 아무것도 하지 않는다. 출처 커밋이 대상 ref 에 병합되면 보류는 저절로 풀린다(스쿼시 병합이면 아래 `--seed`).',
+      '- 로컬 파일이 어느 상류 ref 와 같다고 확신하면: `node scripts/template-update.js --seed <ref>` — 출처를 그 커밋으로 확정한다.',
+      '- 옛 판이나 다른 계열로 덮는 것이 의도면: `node scripts/template-update.js --apply --allow-downgrade` — 사람의 승인 없이 쓰지 않는다.');
+    return L.join('\n') + '\n';
+  }
   L.push(`## 적용하면 생기는 일`);
   L.push(`- 자동 갱신(sync) ${auto.length}건${auto.length ? ': ' + auto.join(' ') : ''}`);
   if (guard.modified.length) L.push(`- 건너뜀 — 로컬 분기(localForked, 개조 보존) ${guard.modified.length}건: ${guard.modified.join(' ')}`);
@@ -624,7 +643,8 @@ async function main(argv = process.argv.slice(2)) {
   }
   const upstreamVer = parseChangelogVersion(upstreamChangelog);
   // 출처 판정([PRO-33] ③) — 상류 자신(템플릿 레포)은 앵커가 없으니 건너뛴다. 커밋 조회 실패는 "관계 조회 실패"로 이어져 보류가 된다.
-  let prov = null, targetCommit = null;
+  // prov = 이번 런의 판정(플래그 반영) · notice = 안내 표면용(플래그 무시 — `--allow-downgrade` 로 한 번 본 것이 캐시에 "업데이트 있음"으로 남지 않게).
+  let prov = null, notice = null, targetCommit = null;
   if (!isTemplateRepo(root)) {
     const source = readSource(root);
     try { targetCommit = await fetchCommitSha(ref); } catch { targetCommit = null; }
@@ -635,6 +655,7 @@ async function main(argv = process.argv.slice(2)) {
         : await fetchCompare(source.commit, targetCommit));
     }
     prov = provenanceVerdict(source, relation, { allowDowngrade: argv.includes('--allow-downgrade') });
+    notice = provenanceVerdict(source, relation);
   }
   // 배송 ctx([PRO-24] ①): 로컬·상류 매니페스트를 각각 읽는다 — 옛 로컬 매니페스트로 상류 신규를 거르지 않게. 상류 매니페스트 부재(구버전 상류)는 규칙 폴백.
   const lo = localCtx(root);
@@ -654,18 +675,19 @@ async function main(argv = process.argv.slice(2)) {
   const stale = staleDeps(p => { try { return fs.readFileSync(path.join(root, p), 'utf8'); } catch { return null; } }, [...new Set([...ft.targets, ...syncedPaths(localFiles, upstreamMap)])], ft.skipped);
 
   const held = holdTargets(ft.targets, stale, force).held;
-  const summary = checkSummary({ ref, localVer, upstreamVer, plan, guard, held, migrations, upstreamMap, reviewSeen: readReviewSeen(root) });
+  const summary = checkSummary({ ref, localVer, upstreamVer, plan, guard, held, migrations, upstreamMap, reviewSeen: readReviewSeen(root), prov: notice });
+  const attention = s => (s.updates || s.hold ? OUTCOME.CLARIFY : OUTCOME.PASS); // 보류도 사람이 볼 일이다
   // --ack-review: "review 변화를 봤다, 반영은 안 한다" — 다음 확인부터 이 상류 sha 의 review 는 알리지 않는다(상류에서 또 바뀌면 다시 알린다).
   if (argv.includes('--ack-review') && !isTemplateRepo(root)) {
     writeReviewSeen(root, reviewSeenFrom(plan, upstreamMap));
-    const acked = checkSummary({ ref, localVer, upstreamVer, plan, guard, held, migrations, upstreamMap, reviewSeen: readReviewSeen(root) });
+    const acked = checkSummary({ ref, localVer, upstreamVer, plan, guard, held, migrations, upstreamMap, reviewSeen: readReviewSeen(root), prov: notice });
     try { writeLastCheck(root, acked); } catch { /* 캐시 실패는 무시 */ }
     console.log(`review ${summary.reviewNew}건을 본 것으로 기록(${ANCHOR_PATH} reviewSeen) — 상류에서 다시 바뀌면 다시 알린다. updates=${acked.updates}`);
-    return acked.updates ? OUTCOME.CLARIFY : OUTCOME.PASS;
+    return attention(acked);
   }
   if (cacheOk) { try { writeLastCheck(root, summary); } catch { /* 캐시 실패는 무시 */ } }
-  if (refreshCache) { console.log(JSON.stringify(summary)); return summary.updates ? OUTCOME.CLARIFY : OUTCOME.PASS; }
-  if (proposal) { process.stdout.write(renderProposal({ localVer, upstreamVer, changelog: upstreamChangelog, plan, guard, held, migrations })); return summary.updates ? OUTCOME.CLARIFY : OUTCOME.PASS; }
+  if (refreshCache) { console.log(JSON.stringify(summary)); return attention(summary); }
+  if (proposal) { process.stdout.write(renderProposal({ localVer, upstreamVer, changelog: upstreamChangelog, plan, guard, held, migrations, prov: notice })); return attention(summary); }
   if (json) {
     console.log(JSON.stringify({ ref, localVer, upstreamVer, plan, guard, staleDeps: stale, migrations, localOwned: lo.localOwned, upstreamIgnored: lo.upstreamIgnored, ownedConflicts: conflicts, shipManifest: !!upManifest, provenance: prov, targetCommit, applied: false }, null, 2));
     return drift ? OUTCOME.CLARIFY : OUTCOME.PASS;
@@ -682,7 +704,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (prov) console.log(`  출처 판정   : ${prov.line}${targetCommit ? ` · 대상 ${targetCommit.slice(0, 7)}` : ''}`);
   const list = (label, arr) => { if (arr.length) { console.log(`\n  ${label}:`); arr.forEach(p => console.log(`    · ${p}`)); } };
-  list('변경된 sync 파일(자동 갱신 가능)', plan.changedSync);
+  list(prov && prov.hold ? '대상과 다른 sync 파일(보류 중 — 자동 갱신 안 함)' : '변경된 sync 파일(자동 갱신 가능)', plan.changedSync);
   list('상류 신규 sync 파일', plan.newSync);
   list('변경된 review 파일(규범 — diff를 보고 인간이 반영)', plan.changedReview);
   list('상류 신규 review 파일', plan.newReview);
@@ -753,7 +775,7 @@ async function main(argv = process.argv.slice(2)) {
     console.log(`\n${n}개 파일 갱신. 검증: node scripts/health.js && 테스트 실행. review ${plan.changedReview.length + plan.newReview.length}건은 수동 반영.`);
     return OUTCOME.CLARIFY;
   }
-  console.log('\n갱신하려면: node scripts/template-update.js --apply  (sync만 자동, review는 보고만)');
+  console.log(prov && prov.hold ? '\n보류 중 — `--apply` 는 파일을 바꾸지 않는다. 푸는 길: node scripts/template-update.js --proposal' : '\n갱신하려면: node scripts/template-update.js --apply  (sync만 자동, review는 보고만)');
   return OUTCOME.CLARIFY;
 }
 

@@ -274,6 +274,11 @@ function upstreamDim(up) {
   if (last.unknown) kept.push(`앵커 없음 ${last.unknown}`);
   if (last.held) kept.push(`HOLD ${last.held}`);
   if (fresh && last.review) kept.push(`review ${last.review - (last.reviewNew || 0)} 확인됨`);
+  // [WO-33c-2] 출처 판정 보류([PRO-33] ③) — `--apply` 가 아무것도 안 바꾸므로 "업데이트 있음"이 아니고, 차이는 있으므로 "최신"도 아니다.
+  if (last.hold) {
+    const newer = last.localVer && last.upstreamVer && last.localVer !== last.upstreamVer ? ` · 상류 ${last.upstreamVer} · 로컬 ${last.localVer}` : '';
+    return { name, status: 'INFO', value: `적용 보류 — ${last.hold.line} · 막힌 sync ${last.hold.auto}${newer} (확인 ${when})${err}`, note: `이유와 푸는 길: ${cmd}` };
+  }
   if (!last.updates) {
     if (!fresh) return { name, status: 'INFO', value: `최신(${last.localVer || '?'}, 확인 ${when})${err}` };
     return { name, status: 'INFO', value: `실행할 것 없음(${last.localVer || '?'}${kept.length ? ' · ' + kept.join(' · ') : ''}, 확인 ${when})${err}` };

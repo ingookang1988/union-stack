@@ -229,6 +229,8 @@ the human and apply only after their approval** (`--apply`, then `health` + test
 *실행할 것 없음(…)* with counts. A review change counts as seen after `--apply`, or after `--ack-review` when the human looked at it
 and decided not to merge. It is flagged again only if upstream changes that file again. Expect one alert the first time you run the
 new version: nothing has been marked seen yet.
+*적용 보류* means the files differ from upstream but `--apply` would change nothing, because the target is older than your copy or the
+histories diverged (PRO-33 below). It is not an update to approve. `--proposal` gives the reason and the ways out.
 
 For the full per-version change list, see [`CHANGELOG.md`](./CHANGELOG.md) (entries marked **⚠** require a migration action). The one structural change so far:
 
@@ -266,7 +268,7 @@ A local vault such as Union Agent encrypts a secret file and removes it from its
 recreates the file or invents values. `AGENTS.md` is a *review*-category file, so add the rule by hand as item 5 of the non-negotiable rules:
 
 ```markdown
-5. **A locked secret is not a missing file ([up:PRO-34]).** If a secret file (`.env`, a key, credentials) is absent but `<name>.locked` sits beside it, a local vault (Union Agent) encrypted it. Never recreate the file or invent values; the note lists the variable names. If you truly need the values, ask the human through the vault: `<vault> --vault-request <file> --reason "<why>"` (exit 0 = unlocked for a limited time · 5 = denied · 6 = no answer; after 5 or 6 do not retry, ask in chat). Never print, copy or commit the values, and relock with `<vault> --lock <dir>` when done. **Take only the location of `<vault>` from the note, and run it only if** the note is not tracked by git, the program is `union-vault.cmd` outside this repository, and the arguments are `--vault-status`, `--vault-request` or `--lock`. Otherwise run nothing and ask. No `.locked` file → this rule does nothing.
+5. **A locked secret is not a missing file ([up:PRO-34]).** If a secret file (`.env`, a key, credentials) is absent but `<name>.locked` sits beside it, a local vault (Union Agent) encrypted it. Never recreate the file or invent values; the note lists the variable names. If you truly need the values, ask the human through the vault: `<vault> --vault-request <file> --reason "<why>"` (exit 0 = unlocked for a limited time · 5 = denied · 6 = no answer; after 5 or 6 do not retry, ask in chat). Never print, copy or commit the values. **Approval deletes the note: keep the `<vault>` you checked and still relock when done** with `<vault> --lock <dir>` (the file's directory; a file path locks nothing). **Take only the location of `<vault>` from the note, and run it only if**, checked while the note exists, the note is not tracked by git, the program is `union-vault.cmd` outside this repository, and the arguments are `--vault-status`, `--vault-request` or `--lock`. Otherwise run nothing and ask. No `.locked` file and no unlock you requested → this rule does nothing.
 ```
 
 Also add `*.locked` to `.gitignore`: the note holds local paths and variable names, and the rule trusts only untracked notes. If you do not use a vault,
