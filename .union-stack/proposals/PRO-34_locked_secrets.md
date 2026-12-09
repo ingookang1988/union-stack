@@ -2,7 +2,9 @@
 ---
 id: PRO-34
 title: 잠긴 비밀 파일 — 로컬 금고가 치운 파일을 "없음"으로 읽지 않는다
-status: Proposed
+status: Approved
+decided_by: human-maintainer (chat approval, 2026-12-10)
+reason: "권고안대로 승인. §7 판정: ① 비협상 규칙에 둔다 ② AGENTS 증가분(+223 tok)을 받아들인다 — [PRO-13] §4-4 의 예산 판정은 그대로 미결이다."
 sources: [PRO-07, PRO-14, PRO-24, PRO-30, ADR-11]
 injects: "+223 tok — 실측 AGENTS 6288→6511. 비협상 규칙 1항(비밀 파일이 없을 때 첫 행동을 바꾸는 규칙이라 온디맨드로는 늦다)"
 version: 0.1
