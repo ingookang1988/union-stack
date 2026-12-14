@@ -8,4 +8,6 @@
 | [WO-01a-1 · auth_wiring] | (예시) 인증 게이트웨이 배선 | PLAN-01 | Draft | 해당없음 |
 | [WO-10a-1 · e6_scenario] | E6 시나리오 A/B 1사이클 (팔 2개 × 5런) | PRO-10 | Draft | 해당없음 |
 | [WO-29a-10 · scripts_union] | 하위 설치(보류) — scripts/union-stack/ 에 하네스 설치 · 루트 탐색 헬퍼 · scriptsDir 배송 매핑 — [PRO-29] ③(c) 잔여 | PRO-29 | Draft | 해당없음 |
+| [WO-35d-1 · run_journal] | 실행 일지 · WO 별 소요 시간 기록 · 예상 시간 산식 — [PRO-35] ④ 단계 d | PRO-35 | Draft | 해당없음 |
+| [WO-37a-1 · wo_reserved] | WO·WF 예약 인식 · 범위 밖 질문 제거 · 발행 검사 — [PRO-37] ①③ 단계 a | PRO-37 | Draft | 해당없음 |
 <!-- worktable:end -->
