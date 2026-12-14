@@ -1,7 +1,9 @@
 ---
 id: PRO-37
 title: WO 예약 — 작업 지시에도 대기 상태(Reserved) · 착수 조건 · 작업대 예약 절
-status: Proposed
+status: Approved
+decided_by: human-maintainer (chat approval, 2026-12-15)
+reason: "제안 문서대로 승인([ADR-69]). 상태 태그는 status: Reserved 로 읽은 안 그대로다(§8-1). 나머지 §8 미결은 권고를 잠정값으로 두고 구현 단계 착수 때 확인한다. 기존 WO 의 소급 변경 없음. 구현 착수는 별도 요청."
 sources: [PRO-15, PRO-19, PRO-25, PRO-28, PRO-32, PRO-35, ADR-12]
 injects: "+0 tok — AGENTS·부트스트랩 무변경(상태 어휘의 적용 범위 · 생성 뷰 · 가이드만)"
 version: 0.1

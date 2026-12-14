@@ -1,7 +1,9 @@
 ---
 id: PRO-36
 title: 토큰 예산의 성격별 운영 — 총량은 유연하게, 압축·이동할 수 있는 것은 확실하게
-status: Proposed
+status: Approved
+decided_by: human-maintainer (chat approval, 2026-12-15)
+reason: "제안 문서대로 승인([ADR-69]). [PRO-13] §4-4 의 AGENTS 예산 판정을 닫는다 — 총량 상한 없음, 증분 신고와 상시 필요 판정 유지. §8 미결(수치 · 줄 길이)은 권고를 잠정값으로 두고 구현 단계 착수 때 확인한다. 구현 착수는 별도 요청."
 sources: [PRO-08, PRO-13, PRO-14, PRO-18, PRO-28, PRO-35, ADR-29]
 injects: "+0 tok — 규칙 문구는 가이드에 둔다. 도구 색인 줄 길이 상한을 적용하면 상시 주입은 줄어든다(§1 실측)"
 version: 0.1
