@@ -2,9 +2,9 @@
 ---
 id: WO-38a-1
 title: PLAN 종료 점검 · 완료 기록 뼈대 · 같은 계보 EVD 인출 — [PRO-38] 단계 a~c
-status: Verifying
+status: Closed
 parent: PRO-38
-evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 e4544d0). rcpt:n/a — 로컬 실행: plan-close.test 37 · query.test 114 · scaffold.test 61 · health.test 116 · mcp-server.test 15 · 어답터 팔 bundle 형상 9/9 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 단계 e(상류에서 1건 실행)는 미실행 — 상류에 종결 가능한 PLAN 이 0건이라 가공 형상으로만 확인했다. 사람 판정 대기"
+evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 e4544d0). rcpt:n/a — 로컬 실행: plan-close.test 37 · query.test 114 · scaffold.test 61 · health.test 116 · mcp-server.test 15 · 어답터 팔 bundle 형상 9/9 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 단계 e(상류에서 1건 실행)는 미실행 — 상류에 종결 가능한 PLAN 이 0건이라 가공 형상으로만 확인했다. 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-42_plan_close.md]
 version: 1.0
 ---

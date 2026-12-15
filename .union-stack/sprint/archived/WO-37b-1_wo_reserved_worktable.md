@@ -2,9 +2,9 @@
 ---
 id: WO-37b-1
 title: 작업대 예약 절 · 회고 정체 제외 · scaffold --reserved — [PRO-37] 단계 b~d
-status: Verifying
+status: Closed
 parent: PRO-37
-evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 69de092). rcpt:n/a — 로컬 실행: work-close.test 94 · retro.test 27 · health.test 116 · scaffold.test 61 · mcp-server.test 15 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 사람 판정 대기"
+evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 69de092). rcpt:n/a — 로컬 실행: work-close.test 94 · retro.test 27 · health.test 116 · scaffold.test 61 · mcp-server.test 15 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-36_scaffold.md]
 version: 1.0
 ---

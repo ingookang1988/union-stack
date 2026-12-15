@@ -2,9 +2,9 @@
 ---
 id: WO-36a-1
 title: 예산의 성격별 운영 — 목표/경고 구간 · 이동 가능분 · 색인 줄 길이 — [PRO-36] 단계 a~d
-status: Verifying
+status: Closed
 parent: PRO-36
-evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 ae9e908). rcpt:n/a — 로컬 실행: context-budget.test 40 · tools-index.test 19 · handoff-linter.test 47 · work-close.test 94 · health.test 116 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 실측: 도구 색인 3026→2424 tok(160자 초과 25장 → 0). 사람 판정 대기"
+evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 ae9e908). rcpt:n/a — 로컬 실행: context-budget.test 40 · tools-index.test 19 · handoff-linter.test 47 · work-close.test 94 · health.test 116 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 실측: 도구 색인 3026→2424 tok(160자 초과 25장 → 0). 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-07_tools_index.md]
 version: 1.0
 ---

@@ -624,6 +624,8 @@ function bundleArm(ws) {
   const js = run(ws, ['scripts/run-journal.js', '--start', truth.included[0]]);
   let jtxt = ''; try { jtxt = fs.readFileSync(path.join(ws, '.union-stack/verification/raw/run-journal.md'), 'utf8'); } catch { /* 없음 */ }
   bars.push({ name: '실행 일지: 도구가 시작 행을 적는다(수기 경로 0)', ok: js.code === 0 && !crashed(js) && new RegExp(`ev=start wo=${truth.included[0]}`).test(jtxt), detail: `exit ${js.code}` });
+  const zl = run(ws, ['scripts/zfs-linter.js']);
+  bars.push({ name: '일지·묶음 문서가 생긴 뒤에도 ZFS 네이밍 통과', ok: zl.code === 0 && !crashed(zl), detail: `exit ${zl.code}` });
   const ev = run(ws, ['scripts/scaffold.js', 'EVD', '--parent', truth.donePlan, '--write']);
   const uf = run(ws, ['scripts/upward-fetch.js', truth.doneWo]);
   bars.push({ name: 'scaffold EVD: PLAN 과 같은 ID 의 완료 기록 · Upward Fetching 이 함께 싣는다', ok: ev.code === 0 && !crashed(ev) && !crashed(uf) && uf.stdout.includes(`[EVD-${truth.donePlan.replace('PLAN-', '')}]`), detail: `scaffold ${ev.code} · fetch ${uf.code}` });

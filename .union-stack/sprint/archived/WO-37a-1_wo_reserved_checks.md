@@ -2,9 +2,9 @@
 ---
 id: WO-37a-1
 title: WO·WF 예약 인식 · 범위 밖 질문 제거 · 발행 검사 — [PRO-37] ①③ 단계 a
-status: Verifying
+status: Closed
 parent: PRO-37
-evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 69de092). rcpt:n/a — 로컬 실행: query.test 114 · work-close.test 94 · health.test 116 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 사람 판정 대기"
+evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 69de092). rcpt:n/a — 로컬 실행: query.test 114 · work-close.test 94 · health.test 116 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md]
 version: 1.0
 ---
