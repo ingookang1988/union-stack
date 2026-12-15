@@ -67,6 +67,7 @@ const METHODOLOGY = new Set([
   'PRO-35_run_bundle.md', 'PRO-36_budget_by_kind.md', 'PRO-37_wo_reservation.md', 'PRO-38_plan_completion_record.md',
   'WO-35d-1_run_journal_wo_duration.md', 'WO-37a-1_wo_reserved_checks.md',
   'TOOL-39_direction_check.md', 'TOOL-40_run_bundle.md', 'TOOL-41_run_journal.md', 'TOOL-42_plan_close.md',
+  'WO-35a-1_run_bundle_tools.md', 'WO-35f-1_bundle_budget_reserve_docs.md', 'WO-36a-1_budget_by_kind.md', 'WO-37b-1_wo_reserved_worktable.md', 'WO-38a-1_plan_close_record.md',
   'TOOL-37_profile_resolve.md',
   'WO-30a-1_distribution_contract.md',
   'WO-30b-1_distribution_policy.md', 'WO-30b-2_delivery_routes.md', 'WO-30b-3_boundary_verification.md',

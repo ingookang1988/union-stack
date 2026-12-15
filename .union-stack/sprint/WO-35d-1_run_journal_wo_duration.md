@@ -2,10 +2,10 @@
 ---
 id: WO-35d-1
 title: 실행 일지 · WO 별 소요 시간 기록 · 예상 시간 산식 — [PRO-35] ④ 단계 d
-status: Draft
+status: Verifying
 parent: PRO-35
-evidence: "none — 착수 전"
-closed_by: []
+evidence: "구현 완료(2026-12-15, 테스트 먼저). rcpt:n/a — 로컬 실행: run-journal.test 42 · work-close.test 94 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). §8-8 판정은 권고안대로([ADR-70]): 시작 = 도구가 찍은 행 > 처음 Active 로 만든 커밋 > 알 수 없음, 표본은 작업 시간 우선·없으면 벽시계(표시). 일지는 raw 에 두고 도구만 쓴다. 사람 판정 대기"
+closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-41_run_journal.md]
 version: 1.0
 ---
 # [WO-35d-1] 실행 일지 · WO 별 소요 시간 기록 · 예상 시간 산식 — [PRO-35] ④ 단계 d

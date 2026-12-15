@@ -5,7 +5,7 @@ status: Approved
 decided_by: human-maintainer (chat approval, 2026-12-15)
 reason: "제안 문서대로 승인([ADR-69]). §8 미결(EVD 문서의 자리 · 짝의 단위 등)은 권고를 잠정값으로 두고 구현 단계 착수 때 확인한다. 구현 착수는 별도 요청."
 sources: [PRO-12, PRO-15, PRO-18, PRO-25, PRO-27, PRO-31, PRO-32, PRO-35, PRO-37, ADR-12]
-injects: "+80 tok — 추정: 도구 색인 1줄(PLAN 종료 점검). 규칙 문구는 가이드에 둔다"
+injects: "+53 tok — 실측(2026-12-15): 도구 색인 1줄([TOOL-42]). 규칙 문구는 가이드에 둔다"
 version: 0.1
 ---
 # [PRO-38] PLAN 완료 기록

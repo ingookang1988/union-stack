@@ -5,7 +5,7 @@ status: Approved
 decided_by: human-maintainer (chat approval, 2026-12-15)
 reason: "제안 문서대로 승인([ADR-69]). §8 미결은 건별 판정이 없었으므로 각 권고를 잠정값으로 두고, 해당 구현 단계 착수 때 확인한다. 구현 착수는 별도 요청."
 sources: [PRO-05, PRO-06, PRO-12, PRO-13, PRO-15, PRO-19, PRO-25, PRO-32, PRO-36, PRO-37, PRO-38, ADR-08, ADR-12, ADR-54]
-injects: "+160 tok — 추정: 도구 색인 2줄(묶음 제안 · 실행 일지). 규칙 문구는 AGENTS 에 넣지 않고 가이드에 둔다"
+injects: "+160 tok — 실측(2026-12-15): 도구 색인 3줄([TOOL-39] 49 · [TOOL-40] 61 · [TOOL-41] 50). 규칙 문구는 AGENTS 에 넣지 않고 가이드에 둔다"
 version: 0.1
 ---
 # [PRO-35] 실행 묶음

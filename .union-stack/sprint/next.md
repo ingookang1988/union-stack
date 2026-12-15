@@ -8,6 +8,11 @@
 | [WO-01a-1 · auth_wiring] | (예시) 인증 게이트웨이 배선 | PLAN-01 | Draft | 해당없음 |
 | [WO-10a-1 · e6_scenario] | E6 시나리오 A/B 1사이클 (팔 2개 × 5런) | PRO-10 | Draft | 해당없음 |
 | [WO-29a-10 · scripts_union] | 하위 설치(보류) — scripts/union-stack/ 에 하네스 설치 · 루트 탐색 헬퍼 · scriptsDir 배송 매핑 — [PRO-29] ③(c) 잔여 | PRO-29 | Draft | 해당없음 |
-| [WO-35d-1 · run_journal] | 실행 일지 · WO 별 소요 시간 기록 · 예상 시간 산식 — [PRO-35] ④ 단계 d | PRO-35 | Draft | 해당없음 |
-| [WO-37a-1 · wo_reserved] | WO·WF 예약 인식 · 범위 밖 질문 제거 · 발행 검사 — [PRO-37] ①③ 단계 a | PRO-37 | Draft | 해당없음 |
+| [WO-35a-1 · run_bundle] | 방향 확인 · 묶음 후보 · 묶음 문서 · 리뷰 표 · 회차 기록 — [PRO-35] 단계 a·b·c·e | PRO-35 | Verifying | 있음 |
+| [WO-35d-1 · run_journal] | 실행 일지 · WO 별 소요 시간 기록 · 예상 시간 산식 — [PRO-35] ④ 단계 d | PRO-35 | Verifying | 있음 |
+| [WO-35f-1 · bundle_budget] | 가이드 · 도구 카드 · CHANGELOG · MIGRATION — [PRO-35]~[PRO-38] 문서 단계 | PRO-35 | Verifying | 있음 |
+| [WO-36a-1 · budget_by] | 예산의 성격별 운영 — 목표/경고 구간 · 이동 가능분 · 색인 줄 길이 — [PRO-36] 단계 a~d | PRO-36 | Verifying | 있음 |
+| [WO-37a-1 · wo_reserved] | WO·WF 예약 인식 · 범위 밖 질문 제거 · 발행 검사 — [PRO-37] ①③ 단계 a | PRO-37 | Verifying | 있음 |
+| [WO-37b-1 · wo_reserved] | 작업대 예약 절 · 회고 정체 제외 · scaffold --reserved — [PRO-37] 단계 b~d | PRO-37 | Verifying | 있음 |
+| [WO-38a-1 · plan_close] | PLAN 종료 점검 · 완료 기록 뼈대 · 같은 계보 EVD 인출 — [PRO-38] 단계 a~c | PRO-38 | Verifying | 있음 |
 <!-- worktable:end -->
