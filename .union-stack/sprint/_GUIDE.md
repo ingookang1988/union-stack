@@ -16,8 +16,10 @@ The lint also checks that `parent:` **resolves** (domain+ID exist in the ZFS ind
 and **connects** (lineage `isDescendant` — else fleet partitioning [PRO-05] mis-splits). All CLARIFY,
 never blocking — 발행을 막지 않는다.
 ```yaml
-status: Draft | Active | Verifying | Closed
+status: Draft | Reserved | Active | Verifying | Closed
 parent: PLAN-01a
+start_when: "<what must be true to start>"                # Reserved 일 때만 — 조건 없는 예약은 방치와 구별되지 않는다
+review_by: 2027-01-31                                    # 선택 — 다시 볼 날(착수일이 아니다)
 evidence: "<test/artifact/commit>"  |  "none — <이유>"   # 빈 값 금지
 closed_by: []                                            # 상위 축 흔적(파일 경로)
 ```
@@ -26,8 +28,18 @@ proposes the next number under the parent (legacy ranges: domain max + 1), refus
 frontmatter plus the three required sections (an adopter's own headings via `adapter.json sections`) in ≤400 tokens. Copying is how
 heading variants, duplicate IDs and missing `status:` lines appeared downstream.
 
-### Budget: 1,500 tok — and what an overrun *means*
-Same quantum as a scenario body and HANDOFF (no third number). Per [PRO-13], an overrun is a **routing
+### Reserved — agreed, waiting on a condition ([PRO-37])
+A WO (or a bundle, below) whose content is settled but whose start waits on something — a prerequisite WO, a
+contract, capacity — is `status: Reserved` + `start_when:`. It is neither stale nor active: `retro` does not count it as
+a stale WO, and the worktable lists it in its own section (`### 예약`) instead of the active table. Issue one with
+`node scripts/scaffold.js WO --parent … --reserved --start-when "<condition>" [--review-by YYYY-MM-DD]` (the tool refuses a
+reservation without a condition). When every document cited in `start_when` is terminal the worktable marks the row
+**착수 판단 후보** — starting (Reserved → Active) stays a human decision. A reserved WO with filled-in work or a
+`closed_by` trace is asked about (`started-trace`): either it started, or the status is wrong.
+
+### Budget: target 1,500 tok · warn 2,000 — and what an overrun *means* ([PRO-36])
+The target is where a WO should sit; between target and warn nothing is reported; past warn the issuance lint asks
+(`wo-oversize`, CLARIFY). Adopters tune both in `adapter.json` (`budgets.wo` · `budgets.woWarn`). Per [PRO-13], an overrun is a **routing
 failure, not a size problem**: decisions → `archive_ledger`, pitfalls → `lessons`, contracts → `CON-*`,
 process narrative → drop it (git has it). And note the second reading:
 **if WOs habitually approach the cap, the work is too big — split the WO, don't shrink the doc.**
@@ -45,6 +57,45 @@ node scripts/work-close.js --table --write # 작업대 뷰 재생성
 ```
 At **session end**, move Closed WOs to `archived/` and regenerate the view. Closed WOs are **never
 deleted** — they keep `plan/_GUIDE`'s GC condition ("every successor is terminal") computable.
+
+**Time is recorded by the tool, not by hand** ([PRO-35] ④). When the closing check passes, `work-close` appends one
+line to `verification/raw/run-journal.md` (start = a `run-journal --start` stamp, else the commit that first set the WO
+Active, else unknown; `--no-journal` turns it off). `node scripts/run-journal.js --eta WO-a,WO-b` turns those lines into a
+range (median to upper quartile). With fewer than five samples it prints "근거 부족" and **no number** — an estimate
+without a basis is worse than none.
+
+When the WO just closed was the last open child of its plan, `work-close` adds one line: the plan is a
+**completion-record candidate** ([PRO-38] — see `plan/_GUIDE`).
+
+## WF — the run bundle ([PRO-35])
+A bundle is one document that plans a long run across several plans: which WOs, in what order, split how, under what
+stop conditions, and what the human approved in advance. **The agent proposes; a human starts it.**
+
+1. **Direction first.** `node scripts/direction-check.js --scope PLAN-a,PLAN-b` reports whether identity and roadmap are
+   filled in and which phase each plan connects to. Unfilled is not a blocker: the bundle records
+   `direction: "unconfirmed — <reason>"` and proceeds. Filling it in is the direction interview (`project/_GUIDE`).
+2. **Candidates** (read-only): `node scripts/run-bundle.js --scope PLAN-a,PLAN-b` lists the WOs to include and the ones
+   left out with a reason — reserved, under a reserved plan, awaiting judgement (Verifying), inside a Verifying lock, no
+   parent context, issuance contract unmet. Included WOs are split by lineage root (one partition = one subagent, serial
+   inside, parallel across), ordered parent-first, and given an expected time from the run journal.
+3. **The document**: `node scripts/scaffold.js WF --scope PLAN-a,PLAN-b --title "…" --slug <slug> --write` writes
+   `WF-00<letter>_<slug>.md` (meta lineage `00` — a bundle crosses lineages) filled from step 2, `status: Draft`.
+   The agent writes `## 목표`; the human writes `approved_scope:` (what may be done without asking again — never
+   Schema edit rights) and `approved_by:`, then sets `status: Active`. `work-close --table` asks about a missing
+   direction, stop condition, approved scope or approval, and the worktable shows open bundles in `### 묶음`.
+   Start small: two or three plans and about ten WOs for a first run; the formal ceiling is ten plans.
+4. **Run.** Each WO goes through its usual ritual and stops at **Verifying** (or is parked with a question in its
+   journal line). `stop_when:` is checked between WOs — the default is three parked WOs, a red gate, or an edit outside
+   the approved scope. No hook or scheduler drives this ([ADR-08] · [ADR-54]); the bundle is document state.
+5. **Review after the run.** `node scripts/run-bundle.js --review WF-00a` prints one row per WO (status, journal result,
+   evidence, traces, time, parked question). A reviewer **other than the agent that ran it** fills the recommendation
+   column against the acceptance criteria; the human fills the judgement column. Empty = pending. Closed is the human's
+   batch judgement, never automatic ([ADR-12]).
+6. **Round record**: `node scripts/run-bundle.js --record WF-00a --write` drafts `plan/analytics/ANL-00<x>_run_<date>.md`
+   (see `plan/analytics/_GUIDE`). Then the bundle's `evidence:` cites the journal and that record, and it is Closed.
+
+A bundle's budget scales with its scope instead of a fixed cap: target 1,500 tok + 60 per included WO ([PRO-36] ③).
+Bundles can be reserved like WOs (`status: Reserved` + `start_when:`).
 
 > **prev.md is not revived** — see below. The rolling window was removed, not automated.
 
@@ -200,5 +251,8 @@ conclusion line + one why line · an item surviving 3 sessions in HANDOFF is mis
 > `blocks:`/`reopen_when:` fields on the decision itself (ledger entry or `PRO-*` frontmatter);
 > `blocks-index` compiles them into the AGENTS.md block. Copying the list back into HANDOFF
 > re-creates the drift this rule removed.
-Budget 1,500 tok — `node scripts/handoff-linter.js` surfaces overruns as CLARIFY (**never blocks** — an
-imperfect HANDOFF beats a lost one; unresolved findings appear at the next session's bootstrap).
+Budget: target 1,500 tok · warn 2,500 ([PRO-36]) — `node scripts/handoff-linter.js` notes a HANDOFF over target and asks
+(CLARIFY) past warn (**never blocks** — an imperfect HANDOFF beats a lost one; unresolved findings appear at the next
+session's bootstrap). The "3 sessions" rule above is measured, not remembered: an open item whose first 40 characters
+appear unchanged in the HANDOFF of three earlier sessions is reported as `stale-item`. Route it (WO, ledger, lesson) or
+drop it — `context-budget` counts those items as **movable** tokens, the part of the budget that is managed firmly.

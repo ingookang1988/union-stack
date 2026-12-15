@@ -24,4 +24,5 @@ plane 조회 5종(upward_fetch·blast_radius·where_to_record·zfs_lint·list_do
 ## 호출
 ```bash
 node scripts/mcp-server.js   # 보통은 .mcp.json 등록으로 클라이언트가 자동 기동
+# 도구 7: upward_fetch · blast_radius · where_to_record · zfs_lint · list_docs · bundle_candidates([TOOL-40]) · plan_close([TOOL-42]) — 전부 읽기 전용
 ```

@@ -62,6 +62,22 @@ injecting them. So a decision that **invalidates earlier documents** (a pivot he
 A superseded document is still loaded as context, flagged `⚠ superseded by [ID]` — a warning, not a ban (rule 2 above).
 No automatic rewrite, ever: which documents a decision really invalidates is a judgement ([ADR-12]).
 
+## Direction interview — filling identity and roadmap from what already exists ([PRO-35] ⓪)
+A project adopted onto this harness often has plans and work orders but an identity file still full of TODOs and no
+active phase. Then nothing can say what a batch of work is *for*. `node scripts/direction-check.js` reports the facts
+(example markers left in identity, active phases and their exit gates, plans connected to no phase) and never judges.
+When it reports gaps, a human and the agent fill them **in the adopting project** — the template repository itself
+keeps its example identity and does not run this.
+
+1. **One question at a time, never a blank one.** The agent first drafts an answer from existing plans, HANDOFF and
+   recent decisions, marks it as an inference, and asks the human to confirm or correct it.
+2. **Order**: one-line definition and in/out of scope → next milestone and its exit gate → for each candidate plan,
+   which phase it serves (unconnected plans: exclude, hold, or open a new phase) → what the project will *not* do.
+3. **Answers are written as `tier: draft` documents only** ([PRO-12]). Promotion to Schema is the human's.
+4. **Deferring is allowed.** The bundle then carries `direction: "unconfirmed — <reason>"` and the round record shows it.
+
+Two entry points: right after `init`, and before proposing a run bundle (`sprint/_GUIDE` → WF).
+
 ## How to use
 - Inject IDENTITY once at session start. Reference roadmap·HISTORY when direction judgment / anti-regression is needed.
 

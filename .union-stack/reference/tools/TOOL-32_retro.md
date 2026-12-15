@@ -33,4 +33,5 @@ node scripts/retro.js                    # 지표 7 + Δ: 0(사유 없음) / 3(�
 node scripts/retro.js --proposal         # HANDOFF §4 에 붙일 한 줄
 node scripts/retro.js --record           # 회차 기록 초안(stdout) · --write 로 plan/analytics/ANL-00<x>_retro_<날짜>.md 생성(어답터는 --adopter → parent: up:PRO-25)
 node scripts/retro.js --root <dir> --json
+# 회차 글자는 ANL-00 전체에서 다음 글자 — 실행 묶음 회차 기록([TOOL-40])과 같은 열을 쓴다. 예약된 WO 는 정체로 세지 않는다([PRO-37]).
 ```

@@ -49,7 +49,7 @@ Before doing any work, follow the rules below. They are **mandatory and determin
 
 자연어 세션 명령: “컨텍스트 파악”은 bootstrap·부모 맥락 조회, “현황 브리핑”은 상태·증거·미결 보고다. “세션 종료”는 주요 축의 정리안·다음 작업 도출 → 미승인 변경만 승인 → 반영·검증 → HANDOFF 5부(요약·변경 ID·다음 단일 진입점·주의·검증) 최종 갱신으로 연결한다. 기승인 범위는 재확인하지 않는다. 보류 시에도 사실·재개점은 인계한다. 상세는 `.union-stack/sprint/_GUIDE.md`의 세션 명령 절을 따른다.
 
-> **Context budget (smallest high-signal set).** The bootstrap injects `project` + active `profile` + `HANDOFF`; per-task it adds Upward Fetching output. Keep the static bootstrap lean — soft ceilings: project ≤ 2000, profile ≤ 800, handoff ≤ 1500 tokens (total ≤ 4000). If a section exceeds it, do not pad the prompt — apply *extreme compression*: split by ZFS lineage, summarize, or replace prose with bracket-ID links (`[PLAN-01a]`) for on-demand fetch. Self-check: `node scripts/context-budget.js` (also a `context budget` dimension in `scripts/health.js`). This keeps the harness from self-inducing the context-rot it exists to prevent.
+> **Context budget (smallest high-signal set).** The bootstrap injects `project` + active `profile` + `HANDOFF`; per-task it adds Upward Fetching output. Keep the static bootstrap lean. Budgets are run by kind ([PRO-36]): each section has a *target* and a *warn* line — project 2000, profile 800, handoff 1500 / 2500 (total 4000 / 5300; a bundle in progress adds 100 per plan in its scope). Between target and warn nothing is wrong; past warn, do not pad the prompt — apply *extreme compression*: split by ZFS lineage, summarize, or replace prose with bracket-ID links (`[PLAN-01a]`) for on-demand fetch. What can be moved is managed firmly instead: tool-index lines over 160 characters and HANDOFF items carried three sessions are reported until they are shortened, routed or dropped. Self-check: `node scripts/context-budget.js` (also a `context budget` dimension in `scripts/health.js`). This keeps the harness from self-inducing the context-rot it exists to prevent.
 
 ### 🗂️ Where to record (route every past/decision by *kind* — don't pile into one place)
 - Volatile session progress → `sprint/HANDOFF.md` (latest only)
@@ -185,4 +185,8 @@ this file only pins the deterministic core. The detail lives in the structure.
 - **[TOOL-36]** scaffold (WO 뼈대 생성기 — 다음 번호 제안 + parent 실존 확인 + 필수 3절) — 새 WO 를 한 줄로 찍는다 — 예약 발행(`--reserved`) 포함. (`scripts/scaffold.js`)
 - **[TOOL-37]** profile-resolve (비공개 공통 Profile 참조·범위 해석) — 활성 user 의 공통 정본과 프로젝트 예외를 읽어 범위·주입 예산을 검사한다. (`scripts/profile-resolve.js`)
 - **[TOOL-38]** decision-sweep (주요 결정의 소급 검토 표 — 영향 선언 · 계보 · 계약 · 역참조) — 결정이 건드리는 이전 문서를 표 한 장으로 모은다([PRO-31]). (`scripts/decision-sweep.js`)
+- **[TOOL-39]** direction-check (방향 확인) — 묶음을 고르기 전에 정체성·로드맵이 채워졌는지와 PLAN 의 PHASE 연결을 사실로 낸다([PRO-35] ⓪). (`scripts/direction-check.js`)
+- **[TOOL-40]** run-bundle (실행 묶음 — 후보 · 리뷰 표 · 회차 기록) — 여러 PLAN 의 WO 를 묶어 돌릴 후보·제외 사유·순서·예상 시간과, 끝난 뒤의 리뷰 표·회차 기록 초안을 낸다([PRO-35]). (`scripts/run-bundle.js`)
+- **[TOOL-41]** run-journal (실행 일지 · 예상 시간) — WO 별 소요 시간을 도구가 일지에 적고, 그 표본으로 예상 완료 시간을 범위로 낸다([PRO-35] ④). (`scripts/run-journal.js`)
+- **[TOOL-42]** plan-close (PLAN 종료 점검 · 완료 기록) — 자식 WO 가 전부 종결된 PLAN 을 완료 기록 후보로 내고, 짝 기록(EVD)의 빈 칸·낡음을 묻는다([PRO-38]). (`scripts/plan-close.js`)
 <!-- tools-index:end -->

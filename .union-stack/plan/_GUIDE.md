@@ -22,8 +22,19 @@
 ##   Reserving and starting (Reserved → Active) are **human decisions**: tools only ask. `health` lists reservations,
 ##   overdue reviews and "ready to judge" plans whose `start_when` cites only finished documents; `work-close --table`
 ##   asks about a missing condition or work already started under a reserved plan; Upward Fetching flags a reserved
-##   ancestor. A reservation whose condition will never come ends as Superseded. Plans only — not work orders yet.
+##   ancestor. A reservation whose condition will never come ends as Superseded. Work orders and bundles reserve the
+##   same way ([PRO-37] — `sprint/_GUIDE`); a WO under a reserved plan waits with it.
 ##   Keep real client or contract details out of the committed plane; say "client contract signed", not who.
+##   Completion record ([PRO-38]): a WO has a closing ritual; a plan gets its mirror. When every child WO of a plan is
+##   terminal, write what the plan promised against what happened in `verification/derived/EVD-<same ID>_<slug>.md`
+##   (`PLAN-01a` ↔ `EVD-01a`). `node scripts/plan-close.js` lists candidates and asks about an empty result, a stale
+##   child count or a status mismatch; `node scripts/scaffold.js EVD --parent PLAN-01a --write` writes the skeleton
+##   (child table and time generated, judgement cells empty). Recommended reading of the lifecycle: all children
+##   terminal → agent drafts the record → human sets the plan Verifying → human judges `result:`
+##   (`met | partial | not-met | superseded`) → record Closed, plan Crystallized. The unit is a plan that has WOs as
+##   direct children; a parent plan only points at its children's records. The plan body is never edited for this,
+##   the record survives GC, and a missing record blocks nothing — it is shown, not enforced. "All done" and "kept
+##   the promise" are different facts; the record is where a human writes the difference.
 ## Scaling (optional): when active plans pile up, move Crystallized/terminal plans into `archived/`
 ##   (a one-way, inert store — no status drift since archived = removed from the active set). The active
 ##   plan/ root stays lean; archived plans keep their ZFS ID and remain indexed. See `archived/_GUIDE.md`.

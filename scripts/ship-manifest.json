@@ -20,6 +20,8 @@
     "scripts/dashboard.test.js",
     "scripts/decision-sweep.js",
     "scripts/decision-sweep.test.js",
+    "scripts/direction-check.js",
+    "scripts/direction-check.test.js",
     "scripts/distribution-policy.js",
     "scripts/distribution-policy.test.js",
     "scripts/frontmatter-backfill.js",
@@ -52,6 +54,8 @@
     "scripts/mcp-server.test.js",
     "scripts/permission-guard.js",
     "scripts/permission-guard.test.js",
+    "scripts/plan-close.js",
+    "scripts/plan-close.test.js",
     "scripts/profile-data.js",
     "scripts/profile-resolve.js",
     "scripts/profile-resolve.test.js",
@@ -64,6 +68,10 @@
     "scripts/ref-linter.test.js",
     "scripts/retro.js",
     "scripts/retro.test.js",
+    "scripts/run-bundle.js",
+    "scripts/run-bundle.test.js",
+    "scripts/run-journal.js",
+    "scripts/run-journal.test.js",
     "scripts/scaffold.js",
     "scripts/scaffold.test.js",
     "scripts/section-fetch.js",
@@ -163,6 +171,10 @@
     ".union-stack/reference/tools/TOOL-35_union_stack_kit.md": "scripts/union-stack-kit.js",
     ".union-stack/reference/tools/TOOL-36_scaffold.md": "scripts/scaffold.js",
     ".union-stack/reference/tools/TOOL-37_profile_resolve.md": "scripts/profile-resolve.js",
-    ".union-stack/reference/tools/TOOL-38_decision_sweep.md": "scripts/decision-sweep.js"
+    ".union-stack/reference/tools/TOOL-38_decision_sweep.md": "scripts/decision-sweep.js",
+    ".union-stack/reference/tools/TOOL-39_direction_check.md": "scripts/direction-check.js",
+    ".union-stack/reference/tools/TOOL-40_run_bundle.md": "scripts/run-bundle.js",
+    ".union-stack/reference/tools/TOOL-41_run_journal.md": "scripts/run-journal.js",
+    ".union-stack/reference/tools/TOOL-42_plan_close.md": "scripts/plan-close.js"
   }
 }

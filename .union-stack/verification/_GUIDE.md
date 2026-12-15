@@ -9,10 +9,17 @@
   sha · dirty · scope harness/product · name · exit · outcome · targets · passed/failed/skipped · reason · env · dur · gen · cmd.
   **targets = 0 is a failure, not a pass** (2-bis). `health` reads the age per blocking check; `work-close` matches `rcpt:` citations in WO evidence against these lines.
 
+- `raw/run-journal.md` — run journal (PRO-35 ④): one line per WO start/end, written only by tools (`run-journal`,
+  and `work-close` when a closing check passes): start · end · wall and working minutes · result · tokens · model ·
+  effort · source of each value (`-` = unknown, never guessed). It is the sample base for expected run time.
+
 ## derived/ (output) — Permission: Wiki, written by the agent
 - gap.md: drift between norms (architecture) ↔ reality.
 - state.md: the observed current code structure.
+- `EVD-<plan ID>_<slug>.md` — **plan completion record** (PRO-38): promise ↔ result for one plan, sharing the plan's
+  lineage ID so Upward Fetching loads it with (and after) the plan. Skeleton from `scaffold EVD --parent PLAN-…`;
+  the agent drafts, a human judges `result:`. After `status: Closed`, add rows only — do not rewrite a judged record.
 
 ## Three verification arrows
-- norms↔reality (Drift) → gap | contract↔reality (Contract) → FLOW self-correction | promise↔result (Promotion) → evidence
+- norms↔reality (Drift) → gap | contract↔reality (Contract) → FLOW self-correction | promise↔result (Promotion) → evidence (`EVD-*` records above)
 ## Principle: never put input (raw) and output (derived) in the same folder.

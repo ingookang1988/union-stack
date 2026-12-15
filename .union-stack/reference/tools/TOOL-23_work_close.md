@@ -34,6 +34,7 @@ node scripts/work-close.js WO-01a-1          # 닫힘 점검: 0(충족) / 3(CLAR
 node scripts/work-close.js --table           # 작업대 뷰 드리프트 검사
 node scripts/work-close.js --table --write   # next.md 마커 블록 재생성
 node scripts/work-close.js WO-01a-1 --json   # 기계 판독 (--contract 로 계약 출력)
+node scripts/work-close.js WO-01a-1 --no-journal   # 실행 일지 종료 행을 붙이지 않는다([TOOL-41])
 ```
 
 ## 검사 항목

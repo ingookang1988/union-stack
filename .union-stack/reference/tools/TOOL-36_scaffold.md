@@ -25,7 +25,7 @@ evidence `none — 착수 전` · closed_by []) + 필수 3절(어답터 표기�
 ## 언제 쓰지 않나
 - **본문 작성** — 목표·수용 기준의 내용은 사람·에이전트가 쓴다. 뼈대는 비어 있다([ADR-12] — 자동 서술 없음).
 - **기존 문서 수정** — 같은 파일이 있으면 거부. 헤딩 변형은 별칭 맵(`sections`)으로 *읽는다*, 고치지 않는다.
-- **WO 외 도메인** — 미지원(CLARIFY). 요구가 생기면 확장.
+- **WO · WF · EVD 외 도메인** — 미지원(CLARIFY). 요구가 생기면 확장.
 - 공개 템플릿(상류) 자신의 실제 WO 는 누설 가드 마커 관행을 따로 지켜야 한다 — 뼈대는 마커를 넣지 않는다.
 
 ## 호출
@@ -33,6 +33,9 @@ evidence `none — 착수 전` · closed_by []) + 필수 3절(어답터 표기�
 node scripts/scaffold.js WO --parent PLAN-01a --title "Refund flow"            # dry-run: 번호·파일·본문
 node scripts/scaffold.js WO --parent PLAN-01a --title "환불 흐름" --slug refund_flow --write
 node scripts/scaffold.js WO --parent PRO-28 --lineage b --json                  # 계보 글자 지정 · 기계 판독
+node scripts/scaffold.js WO --parent PLAN-01a --title "…" --reserved --start-when "[WO-01a-2] 종결" [--review-by 2027-01-31]   # 예약 발행([PRO-37] — 조건 없으면 거부)
+node scripts/scaffold.js WF --scope PLAN-01a,PLAN-02 --title "…" --slug pay_run --write   # 묶음 뼈대 WF-00<글자>([PRO-35] · [TOOL-40] 의 후보로 채운다)
+node scripts/scaffold.js EVD --parent PLAN-01a --write                                    # PLAN 완료 기록 — 같은 ID([PRO-38] · [TOOL-42])
 node scripts/scaffold.js --contract
 ```
 종료 코드: 0 PASS(dry-run 또는 생성) · 3 CLARIFY(parent 부재 · ID 충돌 · 파일 존재 · slug 불가 · 도메인 미지원 — 파일 안 만듦).

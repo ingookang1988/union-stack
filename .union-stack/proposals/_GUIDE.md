@@ -23,6 +23,10 @@
 ## ΔC declaration ([PRO-28] ⑤): a PRO that grows an always-injected surface (AGENTS.md marker blocks, bootstrap) adds
 ##   frontmatter `injects: "+N tok — 이유"`. `node scripts/context-budget.js` sums them beside the measured AGENTS.md (advisory).
 ##   No field = 0 declared (no backfill); a malformed value is a CLARIFY.
+##   The sum is an *advisory* reading of the always-injected surface, not a cap ([PRO-36]): budgets are run by kind —
+##   scope-proportional (bundle documents), movable (overlong tool-index lines, HANDOFF items carried 3+ sessions) and
+##   always-required (project · profile · HANDOFF, each with a target and a warn line). Only the movable part and a
+##   warn-line overrun are reported as problems.
 
 ## ⚖️ New-pillar / new-domain proposals MUST carry a split-principle justification (anti-bloat self-discipline).
 ##   A pillar accretes only if it passes BOTH tests (DESIGN_RATIONALE §1.5, §8.3):
