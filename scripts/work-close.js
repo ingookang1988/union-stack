@@ -18,7 +18,7 @@ const { walkFiles } = require('./fs_walk');
 const { parse, parseId, isDescendant, ancestorChain } = require('./zfs_util');
 const { buildIndex } = require('./zfs_index');
 const { withContract, OUTCOME, toShellExit } = require('./gate-contract');
-const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, isTemplateRepo, isTerminal } = require('./adapter');
+const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMissing, resolveSection, isTemplateRepo, isTerminal, isWaiting } = require('./adapter');
 const { prefixUpstreamRefs } = require('./ref-linter');
 const receipts = require('./receipts');
 const { labelMap, renderId } = require('./label');
@@ -87,8 +87,29 @@ function listField(fm, key) {
   return out;
 }
 
+/** 산문 값의 끝 주석(` # …`)을 뗀다(순수) — field() 가 따옴표를 이미 벗겼다. 빈 값은 null. */
+function prose(v) { const out = v == null ? '' : String(v).replace(/["']?\s+#.*$/, '').trim(); return out || null; }
+
 /** 발행 계약의 필수 3절(sprint/_GUIDE §Anatomy — [PRO-19]가 산문을 검사로 이행). */
 const REQUIRED_SECTIONS = ['목표', '수용 기준', '증거'];
+
+/**
+ * 헤딩은 있는데 본문이 빈 필수 절(순수) — [PRO-37] ③ "발행된 작업인가, 아직 초안인가".
+ * 빈 본문 = 주석·공백·내용 없는 목록 기호(`- `)뿐. 절이 아예 없는 것은 missingSections 의 몫이다(둘을 겹쳐 묻지 않는다).
+ */
+function emptySections(cfg, txt) {
+  const s = String(txt || '');
+  const heads = [...s.matchAll(/^##\s+(.+?)\s*$/gm)];
+  const out = [];
+  heads.forEach((m, i) => {
+    const key = resolveSection(cfg, m[1]);
+    if (!key || out.includes(key)) return;
+    const body = s.slice(m.index + m[0].length, i + 1 < heads.length ? heads[i + 1].index : s.length)
+      .replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^[-*+]$/.test(l));
+    if (!body.length) out.push(key);
+  });
+  return out;
+}
 
 /**
  * WO 문서 텍스트 → 레코드(순수). WO 가 아니면 null, frontmatter 없으면 malformed.
@@ -117,6 +138,9 @@ function parseWo(relFile, txt, cfg = null) {
     evidence: pick('evidence'),
     closed_by: pickList('closed_by'),
     missingSections,
+    // 예약([PRO-37]) — 착수 조건·재검토일(작업대 예약 절)과 빈 필수 절(예약 검사). 값은 끝 주석을 뗀 한 줄.
+    startWhen: prose(field(fm, 'start_when')), reviewBy: prose(field(fm, 'review_by')),
+    emptySections: emptySections(cfg, txt),
     malformed: false,
   };
 }
@@ -219,8 +243,8 @@ function checkClosure(wo, traceTexts = {}, siblings = [], phases = [], receiptCt
   return { issues, info };
 }
 
-/** 활성 WO 목록 → 작업대 표 본문(순수, id 정렬). */
-function buildTable(wos) {
+/** WO 목록 → 작업대 본문(순수, id 정렬): 활성 표 + (있으면) 예약 절. */
+function buildTable(wos, ready = null) {
   const rows = wos
     .filter(w => w && ACTIVE.has(w.status))
     .sort((a, b) => a.id.localeCompare(b.id))
@@ -231,7 +255,18 @@ function buildTable(wos) {
       return `| ${renderId('WO', w.id, w.label || null)} | ${w.title || '—'} | ${parent} | ${w.status} | ${ev} |`;
     });
   const head = '| WO | 제목 | 부모 | 상태 | 증거 |\n|---|---|---|---|---|';
-  return rows.length ? `${head}\n${rows.join('\n')}` : `${head}\n| — | 활성 WO 없음 | — | — | — |`;
+  const active = rows.length ? `${head}\n${rows.join('\n')}` : `${head}\n| — | 활성 WO 없음 | — | — | — |`;
+  // 예약 절([PRO-37] ②④) — 활성 표에서 빠지는 만큼 보이는 자리를 준다. 예약이 없으면 절도 없다(기존 뷰와 같은 꼴).
+  // ready(Set<'WO-id'>): 착수 조건의 선행 문서가 전부 종결인 예약 — "착수 판단 후보"로만 표시한다. 상태는 사람이 바꾼다.
+  const cell = v => String(v).replace(/\|/g, '\\|');
+  const reserved = wos.filter(w => w && isWaiting(w.status)).sort((a, b) => a.id.localeCompare(b.id)).map(w => {
+    const parent = w.parent || ancestorChain(w.id)[1] || '—';
+    const cond = w.startWhen ? cell(w.startWhen) : '미기입';
+    const mark = ready && ready.has(`WO-${w.id}`) ? ' · **착수 판단 후보**' : '';
+    return `| ${renderId('WO', w.id, w.label || null)} | ${w.title || '—'} | ${parent} | ${cond}${mark} | ${w.reviewBy ? cell(w.reviewBy) : '—'} |`;
+  });
+  if (!reserved.length) return active;
+  return `${active}\n\n### 예약 — 착수 조건을 기다리는 WO\n| WO | 제목 | 부모 | 착수 조건 | 재검토일 |\n|---|---|---|---|---|\n${reserved.join('\n')}`;
 }
 
 /** next.md 마커 블록에 주입(순수). 마커 없으면 null. 지배적 EOL 보존. */
@@ -272,11 +307,15 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     const labels = labelMap(index);
     for (const w of wos) w.label = labels.get(`WO-${w.id}`) || null;
     const issuance = wos
-      .filter(w => w.malformed || ACTIVE.has(w.status))
+      .filter(w => w.malformed || ACTIVE.has(w.status) || isWaiting(w.status))
       .flatMap(w => checkIssuance(w, index).map(i => ({ id: w.id, ...i })));
-    // 예약 검사([PRO-32] ③) — PLAN 의 Reserved 에 조건이 없거나, 예약과 착수가 어긋난 것을 같은 자리에서 묻는다(질문만).
+    // 예약 검사([PRO-32] ③ · [PRO-37] ③) — Reserved 에 조건이 없거나, 예약과 착수가 어긋난 것을 같은 자리에서 묻는다(질문만).
+    // WO 의 본문 질문(빈 절 · 이미 있는 증거·흔적)은 여기서만 난다 — 색인은 본문을 싣지 않는다.
     const { reservations, reservationQuestions } = require('./query');
-    issuance.push(...reservationQuestions(reservations(index, new Date().toISOString().slice(0, 10))));
+    const docs = new Map(wos.filter(w => !w.malformed).map(w => [`WO-${w.id}`, { emptySections: w.emptySections || [], evidence: w.evidence, closedBy: w.closed_by || [] }]));
+    const res = reservations(index, new Date().toISOString().slice(0, 10), docs);
+    issuance.push(...reservationQuestions(res));
+    const ready = new Set(res.ready);
     const surface = () => {
       if (!issuance.length) return;
       console.error('\n[work-close] 발행 계약 미충족 (CLARIFY — 차단하지 않는다, [PRO-19]):');
@@ -290,7 +329,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
       // 어답터에 쓰는 생성 파일의 상류 ID 는 [up:ID]([WO-29a-3] — 로컬 PRO-15 가 없는 어답터의 ref-linter --strict Fail-close, C 실측).
       current = isTemplateRepo(root) ? NEXT_SKELETON : prefixUpstreamRefs(NEXT_SKELETON);
     }
-    const expected = inject(current, buildTable(wos));
+    const expected = inject(current, buildTable(wos, ready));
     if (expected === null) {
       console.error('work-close: next.md 에 마커 블록(<!-- worktable:begin/end -->)이 없음 — 블록을 먼저 추가하라.');
       surface();
@@ -346,7 +385,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
 }
 
 module.exports = {
-  frontmatter, field, listField, parseWo, mentionsLineage, checkClosure, checkIssuance, buildTable, inject, gather,
+  frontmatter, field, listField, parseWo, emptySections, mentionsLineage, checkClosure, checkIssuance, buildTable, inject, gather,
   CONTRACT, ACTIVE, TRACE_CANDIDATES, REQUIRED_SECTIONS, run,
 };
 

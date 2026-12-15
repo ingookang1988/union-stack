@@ -52,6 +52,11 @@ check('GC PLAN ≥1 초과', computeIndicators({ ...base, gcPlans: ['07'], plane
     { domain: 'PLAN', id: '10', status: 'Active' }, { domain: 'PLAN', id: '10a', status: 'Reserved' }, { domain: 'WO', id: '10b-1', status: 'Closed' },
   ]).join() === '');
 }
+// [PRO-37] ② 예약(Reserved) WO 는 정체 후보가 아니다 — 의도된 대기를 방치로 세지 않는다. 종결도 아니다(위 GC 검사).
+{
+  const { staleCandidates } = require('./retro');
+  check('정체 후보: 예약·종결 제외', !!staleCandidates && staleCandidates([{ id: '1', status: 'Draft' }, { id: '2', status: 'Reserved' }, { id: '3', status: 'Closed' }, { id: '4', status: 'Verifying' }, { id: '5', status: null }]).map(w => w.id).join() === '1,4,5');
+}
 check('증류 정체 ≥30 초과', computeIndicators({ ...base, distillClosed: 31, planes: [] }).indicators[5].over);
 
 // 스냅샷 파싱 · 회차 글자

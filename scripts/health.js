@@ -209,7 +209,11 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
     // 영원히 INFO: 재검토일이 지났는지·조건이 충족됐는지는 묻는 것이지 판정이 아니다. 상태는 사람이 바꾼다.
     const rs = reservations.reserved || [];
     const noCond = rs.filter(r => (r.issues || []).some(i => i.code === 'no-start-when')).length;
-    const bits = rs.length ? [`예약 ${rs.length}`] : ['예약 없음'];
+    // 도메인별 수([PRO-37] ②) — PLAN 만 있으면 종전 꼴 그대로, WO·WF 가 섞이면 괄호로 나눠 보인다.
+    const byDom = reservations.byDomain || {};
+    const doms = Object.keys(byDom).sort();
+    const split = doms.length && !(doms.length === 1 && doms[0] === 'PLAN') ? ` (${doms.map(k => `${k} ${byDom[k]}`).join(' · ')})` : '';
+    const bits = rs.length ? [`예약 ${rs.length}${split}`] : ['예약 없음'];
     if ((reservations.overdue || []).length) bits.push(`재검토일 지남 ${reservations.overdue.length}`);
     if (noCond) bits.push(`조건 미기입 ${noCond}`);
     if ((reservations.ready || []).length) bits.push(`착수 판단 후보 ${reservations.ready.length}`);

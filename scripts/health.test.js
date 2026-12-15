@@ -188,6 +188,10 @@ check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /
   check('reservations: 실패·경고 수를 바꾸지 않는다', full.fails === computeHealth(hb3).fails && full.warns === computeHealth(hb3).warns);
   const none = computeHealth({ ...hb3, reservations: { reserved: [], overdue: [], ready: [], unsupported: [] } }).dims.find(d => d.name === 'reservations');
   check('reservations: 예약이 없으면 "예약 없음"', !!none && none.status === 'INFO' && /예약 없음/.test(none.value));
+  // [PRO-37] ② 도메인별 수 — WO·WF 예약이 섞이면 나눠 보인다. PLAN 만이면 종전 꼴.
+  const mixed = computeHealth({ ...hb3, reservations: { ...resInfo, byDomain: { PLAN: 1, WO: 1 } } }).dims.find(d => d.name === 'reservations');
+  check('reservations: 도메인별 수', /예약 2 \(PLAN 1 · WO 1\)/.test(mixed.value));
+  check('reservations: PLAN 만이면 괄호 없음', !/\(PLAN/.test(computeHealth({ ...hb3, reservations: { ...resInfo, byDomain: { PLAN: 2 } } }).dims.find(d => d.name === 'reservations').value));
   check('reservations: 미수집이면 차원 없음(구버전 소비자 호환)', computeHealth(hb3).dims.every(d => d.name !== 'reservations'));
 }
 // --- [PRO-31] ⑥ decision sweep 차원 — 선언 뒤 소급 검토가 없는 결정 수. 영원히 INFO(판정이 아니라 계기판) ---

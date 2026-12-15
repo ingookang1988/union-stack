@@ -44,7 +44,9 @@ function callTool(name, args = {}) {
     // 파생 라벨([PRO-26] ④) — ID 단독 자리라 라벨을 함께 낸다(upward_fetch·blast_radius 는 file 을 내므로 생략).
     const idx = buildIndex();
     const labels = require('./label').labelMap(idx);
-    const docs = (args.domain ? idx.filter(d => d.domain === args.domain) : idx).map(d => ({ ...d, label: labels.get(`${d.domain}-${d.id}`) || null }));
+    // 착수 판단 후보([PRO-37] ④) — 예약 문서의 착수 조건에 적힌 선행 문서가 전부 종결이면 startReady: true. 표시일 뿐, 상태는 사람이 바꾼다.
+    const ready = new Set(require('./query').reservations(idx, new Date().toISOString().slice(0, 10)).ready);
+    const docs = (args.domain ? idx.filter(d => d.domain === args.domain) : idx).map(d => ({ ...d, label: labels.get(`${d.domain}-${d.id}`) || null, ...(ready.has(`${d.domain}-${d.id}`) ? { startReady: true } : {}) }));
     return { docs };
   }
   throw new Error(`unknown tool: ${name}`);

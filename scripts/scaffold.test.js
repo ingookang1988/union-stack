@@ -91,6 +91,15 @@ try {
   check('죽은 parent → CLARIFY(3) · 무쓰기', [silent(() => run(['WO', '--parent', 'PLAN-77', '--title', 'Ghost', '--write'], tmp)), fs.existsSync(path.join(tmp, '.union-stack/sprint/WO-77a-1_ghost.md'))], [3, false]);
   check('비ASCII 제목 + slug 없음 → CLARIFY(3)', silent(() => run(['WO', '--parent', 'PLAN-01a', '--title', '환불 흐름'], tmp)), 3);
   check('비ASCII 제목 + --slug → PASS', silent(() => run(['WO', '--parent', 'PLAN-01a', '--title', '환불 흐름', '--slug', 'refund_flow_ko'], tmp)), 0);
+  // [PRO-37] ⑤ 예약 발행 — 조건 없이는 거부, 있으면 Reserved + start_when 으로 찍고 발행 계약·예약 검사를 통과한다.
+  check('--reserved 만 주면 거부 → CLARIFY(3) · 무쓰기', [silent(() => run(['WO', '--parent', 'PLAN-01a', '--title', 'Held', '--reserved', '--write'], tmp)), fs.existsSync(path.join(tmp, '.union-stack/sprint/WO-01a-3_held.md'))], [3, false]);
+  check('--start-when 만 주면 거부', plan(tmp, { domain: 'WO', parent: 'PLAN-01a', title: 'Held', startWhen: 'x' }).ok, false);
+  check('--review-by 는 날짜 꼴', plan(tmp, { domain: 'WO', parent: 'PLAN-01a', title: 'Held', reserved: true, startWhen: 'x', reviewBy: '다음 분기' }).ok, false);
+  const rp = plan(tmp, { domain: 'WO', parent: 'PLAN-01a', title: 'Held', reserved: true, startWhen: '계약 체결 · [WO-01a-1] 종결', reviewBy: '2027-02-01' });
+  const rr = rp.ok ? parseWo(rp.file, rp.body, cfg0) : {};
+  check('예약 뼈대: Reserved + 착수 조건 + 재검토일', [rp.ok, rr.status, rr.startWhen, rr.reviewBy, rr.evidence], [true, 'Reserved', '계약 체결 · [WO-01a-1] 종결', '2027-02-01', 'none — 예약(착수 전)']);
+  check('예약 뼈대: 발행 린트 이슈 0 · 토큰 상한', [checkIssuance(rr, [{ domain: 'PLAN', id: '01a', file: 'x' }]), rp.tokens <= MAX_TOKENS], [[], true]);
+  check('CLI --reserved --start-when → PASS(0)', silent(() => run(['WO', '--parent', 'PLAN-01a', '--title', 'Held', '--reserved', '--start-when', '계약 체결'], tmp)), 0);
   check('WO 외 도메인은 미지원 CLARIFY(3)', silent(() => run(['PLAN', '--parent', 'PLAN-01a', '--title', 'x'], tmp)), 3);
   check('--json 은 계획을 기계 판독으로', (() => { let out = ''; const c = console.log; console.log = s => { out += s; }; try { run(['WO', '--parent', 'PLAN-01a', '--title', 'J', '--json'], tmp); } finally { console.log = c; } return JSON.parse(out).id; })(), '01a-3');
   const cli = spawnSync(process.execPath, [path.resolve(__dirname, 'scaffold.js'), '--contract'], { encoding: 'utf8' });

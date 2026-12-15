@@ -231,11 +231,11 @@ if (require('./adapter').isTemplateRepo()) {
     R('PLAN', '45', 'Reserved', { startWhen: '[PLAN-46] 종결 · [PLAN-99] 종결' }),                      // 선행 하나는 활성, 하나는 색인에 없음 → 후보 아님
     R('PLAN', '46', 'Active'),
     R('PLAN', '47', 'Draft', { startWhen: '무시' }),                                                   // 예약이 아니면 대상이 아니다
-    R('WO', '50', 'Reserved', { startWhen: 'x' }),                                                     // WO 예약은 이번 범위 밖
+    R('MTG', '50', 'Reserved', { startWhen: 'x' }),                                                    // 예약 어휘가 없는 도메인 — 범위 밖
   ];
   const rs = reservations(resIdx, '2026-11-29');
   const by = k => rs.reserved.find(x => x.key === k);
-  check('예약 = Reserved 인 PLAN 만', rs.reserved.map(x => x.key), ['PLAN-40', 'PLAN-42', 'PLAN-43', 'PLAN-44', 'PLAN-45']);
+  check('예약 = Reserved 인 PLAN(이 픽스처엔 WO·WF 예약 없음)', rs.reserved.map(x => x.key), ['PLAN-40', 'PLAN-42', 'PLAN-43', 'PLAN-44', 'PLAN-45']);
   check('재검토일 지남', rs.overdue, ['PLAN-40']);
   check('재검토일이 미래·형식 오류·없음이면 지난 것이 아니다', [by('PLAN-43').overdue, by('PLAN-42').overdue, by('PLAN-44').overdue], [false, false, false]);
   check('착수 판단 후보 = 조건의 대괄호 ID 가 전부 종결', rs.ready, ['PLAN-40']);
@@ -244,11 +244,42 @@ if (require('./adapter').isTemplateRepo()) {
   check('질문: 초안 tier 의 예약', by('PLAN-43').issues.map(i => i.code), ['draft-tier']);
   check('질문: 예약 PLAN 아래 착수한 WO(Draft 는 준비라 제외 · 선언 부모 포함)', [by('PLAN-44').issues.map(i => i.code), /WO-44a-1/.test(by('PLAN-44').issues[0].msg) && /WO-90/.test(by('PLAN-44').issues[0].msg) && !/WO-44a-2/.test(by('PLAN-44').issues[0].msg)], [['active-child'], true]);
   check('문제 없는 예약은 질문 0', by('PLAN-40').issues, []);
-  check('WO 의 Reserved 는 범위 밖으로 따로 낸다', rs.unsupported, ['WO-50']);
+  check('예약 어휘가 없는 도메인의 Reserved 는 범위 밖으로 따로 낸다', rs.unsupported, ['MTG-50']);
   const qs = reservationQuestions(rs);
-  check('질문 목록: 문서별로 펼치고 범위 밖 WO 도 한 줄', qs.map(q => `${q.key}:${q.code}`), ['PLAN-42:no-start-when', 'PLAN-42:bad-review-by', 'PLAN-43:draft-tier', 'PLAN-44:active-child', 'WO-50:unsupported-domain']);
+  check('질문 목록: 문서별로 펼치고 범위 밖 문서도 한 줄', qs.map(q => `${q.key}:${q.code}`), ['PLAN-42:no-start-when', 'PLAN-42:bad-review-by', 'PLAN-43:draft-tier', 'PLAN-44:active-child', 'MTG-50:unsupported-domain']);
   check('질문에는 다음 행동이 적힌다', qs.every(q => !!q.msg && q.msg.length > 10), true);
   check('예약 없는 평면', [reservations([], '2026-11-29').reserved, reservationQuestions(reservations([], '2026-11-29'))], [[], []]);
+
+  // [PRO-37] ①③④ WO·WF 예약 — PLAN 과 같은 판정. 범위 밖 질문은 사라지고, 본문이 필요한 두 질문은 docs 를 넘긴 호출부에서만 난다.
+  const woIdx = [
+    R('WO', '70a-1', 'Reserved', { startWhen: '[WO-70a-2] 종결', reviewBy: '2026-01-01' }),   // 선행 종결 → 후보 · 재검토일 지남
+    R('WO', '70a-2', 'Closed'),
+    R('WO', '70a-3', 'Reserved'),                                                             // 조건 없음
+    R('WO', '70a-4', 'Reserved', { startWhen: '디자인 판정' }),                                // 필수 절이 비었다
+    R('WO', '70a-5', 'Reserved', { startWhen: '인력 확보' }),                                  // 증거가 이미 있다
+    R('WO', '70a-6', 'Reserved', { startWhen: '계약' }),                                       // 흔적이 이미 있다
+    R('WF', '00a', 'Reserved', { startWhen: '[PLAN-70] 종결' }),                               // 묶음 문서도 예약할 수 있다 · 선행 활성 → 후보 아님
+    R('PLAN', '70', 'Active'),
+    R('WO', '70a-7', 'Draft', { startWhen: '무시' }),
+  ];
+  const docs = new Map([
+    ['WO-70a-1', { emptySections: [], evidence: 'none — 예약(착수 전)', closedBy: [] }],
+    ['WO-70a-4', { emptySections: ['목표', '수용 기준'], evidence: null, closedBy: [] }],
+    ['WO-70a-5', { emptySections: [], evidence: 'rcpt:test@abc1234', closedBy: [] }],
+    ['WO-70a-6', { emptySections: [], evidence: 'none — 예약', closedBy: ['.union-stack/feature/live.md'] }],
+  ]);
+  const ws = reservations(woIdx, '2026-11-29', docs);
+  const wb = k => ws.reserved.find(x => x.key === k);
+  check('WO·WF 의 Reserved 도 예약이다', ws.reserved.map(x => x.key), ['WF-00a', 'WO-70a-1', 'WO-70a-3', 'WO-70a-4', 'WO-70a-5', 'WO-70a-6']);
+  check('WO·WF 는 범위 밖이 아니다', [ws.unsupported, reservationQuestions(ws).some(q => q.code === 'unsupported-domain')], [[], false]);
+  check('도메인별 수', ws.byDomain, { WF: 1, WO: 5 });
+  check('WO: 착수 판단 후보 · 재검토일 지남', [ws.ready, ws.overdue], [['WO-70a-1'], ['WO-70a-1']]);
+  check('WO 질문: 조건 없음', wb('WO-70a-3').issues.map(i => i.code), ['no-start-when']);
+  check('WO 질문: 필수 절이 빈 예약', [wb('WO-70a-4').issues.map(i => i.code), /## 목표/.test(wb('WO-70a-4').issues[0].msg)], [['empty-sections'], true]);
+  check('WO 질문: 증거·흔적이 이미 있는 예약', [wb('WO-70a-5').issues.map(i => i.code), wb('WO-70a-6').issues.map(i => i.code)], [['started-trace'], ['started-trace']]);
+  check('WO: "none — …" 증거는 착수 흔적이 아니다 · 문제 없는 예약은 질문 0', wb('WO-70a-1').issues, []);
+  check('본문 정보(docs)가 없으면 본문 질문은 내지 않는다(색인만 보는 호출부)', reservations(woIdx, '2026-11-29').reserved.flatMap(r => r.issues.map(i => i.code)), ['no-start-when']);
+  check('예약 레코드에 도메인이 실린다', [wb('WF-00a').domain, wb('WO-70a-1').domain], ['WF', 'WO']);
 }
 
 // --- [PRO-32] ④ 진입 맥락의 예약 표시 — 예약된 조상 PLAN 은 빼지 않고 "아직 시작 조건이 안 됐다"를 붙인다 ---

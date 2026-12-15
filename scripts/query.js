@@ -57,7 +57,7 @@ function upwardFetch(id, index, domain = null) {
 // 무력화 문서는 맥락에서 **빼지 않는다**([PRO-31] ④) — 왜 버렸는지가 가장 필요한 순간에 안 보이게 되기 때문이다.
 // 대신 행마다 표시를 실어 보낸다(경고이지 금지가 아니다 — HISTORY 등재 규율 2 와 같은 문법).
 // 예약([PRO-32] ④)도 같은 문법이다: 예약된 조상 PLAN 은 맥락에 남기고 "아직 시작 조건이 안 됐다"를 실어 보낸다.
-// 예약은 PLAN 의 어휘라(RESERVABLE) 다른 도메인의 같은 상태 값에는 표시하지 않는다.
+// 예약은 PLAN·WO·WF 의 어휘라(RESERVABLE — [PRO-37]) 다른 도메인의 같은 상태 값에는 표시하지 않는다.
 const supersededFields = d => {
   const reserved = RESERVABLE.has(d.domain) && isWaiting(d.status);
   return { superseded: d.status === 'Superseded', supersededBy: d.supersededBy || null,
@@ -254,7 +254,7 @@ function roadmapWiring(index) {
   return { phases: phases.length, active: active.length, waiting: waiting.length, unanchored, stale, waitingOnly };
 }
 
-const RESERVABLE = new Set(['PLAN']);                 // 1차 범위([PRO-32] §8-1) — WO 예약은 작업대 예약 절과 함께 후속
+const RESERVABLE = new Set(['PLAN', 'WO', 'WF']);     // PLAN([PRO-32]) + 작업 지시·묶음 문서([PRO-37] — §8-1 의 후속)
 const STARTED = new Set(['Active', 'Verifying']);     // "착수했다"의 뜻 — Draft 인 자식 WO 는 준비일 뿐이다
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
@@ -265,9 +265,11 @@ const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN
  *             산문 조건(계약 체결 등)은 기계가 판정하지 않는다. 색인에 없는 ID 가 섞이면 후보가 아니다.
  *   issues  — no-start-when(무엇을 기다리는가) · bad-review-by(날짜 꼴 아님) · draft-tier(내용이 합의됐는가) ·
  *             active-child(예약인데 아래 WO 가 착수됐다 — 예약과 착수가 어긋났다).
- * today: 'YYYY-MM-DD'. 반환: { reserved:[{key,file,startWhen,reviewBy,overdue,ready,issues}], overdue, ready, unsupported }
+ *             WO·WF([PRO-37] ③): empty-sections(필수 절이 빈 예약 — 발행된 작업인가) · started-trace(증거·흔적이 이미 있다).
+ *             이 둘은 문서 본문이 필요하다 — docs(Map key→{emptySections, evidence, closedBy})를 넘긴 호출부(작업대 발행 검사)에서만 난다.
+ * today: 'YYYY-MM-DD'. 반환: { reserved:[{key,domain,file,startWhen,reviewBy,overdue,ready,issues}], overdue, ready, unsupported, byDomain }
  */
-function reservations(index, today) {
+function reservations(index, today, docs = null) {
   const byKey = new Map(index.map(d => [keyOf(d), d]));
   const reserved = [];
   for (const d of index.filter(x => RESERVABLE.has(x.domain) && isWaiting(x.status))) {
@@ -276,24 +278,34 @@ function reservations(index, today) {
     if (!d.startWhen) issues.push({ code: 'no-start-when', msg: 'Reserved 인데 start_when 이 없다 — 무엇이 되면 시작하는가? 조건 없는 예약은 방치와 구별되지 않는다.' });
     if (d.reviewBy && !isDate(d.reviewBy)) issues.push({ code: 'bad-review-by', msg: `review_by 가 날짜 꼴(YYYY-MM-DD)이 아니다: "${d.reviewBy}" — 재검토일을 날짜로 적거나 필드를 지워라.` });
     if (d.tier === 'draft') issues.push({ code: 'draft-tier', msg: 'Reserved 이면서 tier: draft 다 — 내용이 합의됐는가, 아직 초안인가? 초안이면 status 는 Draft 다.' });
-    const started = index.filter(c => ['WO', 'WF'].includes(c.domain) && STARTED.has(c.status)
-      && ((c.arithmetic !== false && isDescendant(d.id, c.id)) || (c.parents || []).includes(key))).map(keyOf).sort();
-    if (started.length) issues.push({ code: 'active-child', msg: `예약된 PLAN 아래에 착수한 작업이 있다(${started.join(' ')}) — 착수했는가? 그렇다면 PLAN 을 Active 로.` });
+    if (d.domain === 'PLAN') {
+      const started = index.filter(c => ['WO', 'WF'].includes(c.domain) && STARTED.has(c.status)
+        && ((c.arithmetic !== false && isDescendant(d.id, c.id)) || (c.parents || []).includes(key))).map(keyOf).sort();
+      if (started.length) issues.push({ code: 'active-child', msg: `예약된 PLAN 아래에 착수한 작업이 있다(${started.join(' ')}) — 착수했는가? 그렇다면 PLAN 을 Active 로.` });
+    } else {
+      const doc = docs && typeof docs.get === 'function' ? docs.get(key) : null;
+      const empty = (doc && doc.emptySections) || [];
+      if (empty.length) issues.push({ code: 'empty-sections', msg: `Reserved 인데 필수 절이 비었다(${empty.map(s => '## ' + s).join(' · ')}) — 발행된 작업인가, 아직 초안인가? 초안이면 status 는 Draft 다.` });
+      const hasEvidence = !!(doc && doc.evidence && !/^none\b/i.test(doc.evidence));
+      if (hasEvidence || ((doc && doc.closedBy) || []).length) issues.push({ code: 'started-trace', msg: 'Reserved 인데 증거 또는 상위 축 흔적이 이미 적혀 있다 — 착수했는가? 그렇다면 status 를 Active 로.' });
+    }
     const refs = [...String(d.startWhen || '').matchAll(/\[([A-Z]{2,6}-[0-9][0-9a-z-]*)\]/g)].map(m => m[1]);
     const ready = refs.length > 0 && refs.every(r => { const t = byKey.get(r); return !!t && TERMINAL.has(t.status); });
     const overdue = isDate(d.reviewBy) && !!today && d.reviewBy < today;
-    reserved.push({ key, file: d.file, startWhen: d.startWhen || null, reviewBy: d.reviewBy || null, overdue, ready, issues });
+    reserved.push({ key, domain: d.domain, file: d.file, startWhen: d.startWhen || null, reviewBy: d.reviewBy || null, overdue, ready, issues });
   }
   reserved.sort((a, b) => a.key.localeCompare(b.key));
   const unsupported = index.filter(x => !RESERVABLE.has(x.domain) && isWaiting(x.status)).map(keyOf).sort();
-  return { reserved, overdue: reserved.filter(r => r.overdue).map(r => r.key), ready: reserved.filter(r => r.ready).map(r => r.key), unsupported };
+  const byDomain = {};
+  for (const r of reserved) byDomain[r.domain] = (byDomain[r.domain] || 0) + 1;
+  return { reserved, overdue: reserved.filter(r => r.overdue).map(r => r.key), ready: reserved.filter(r => r.ready).map(r => r.key), unsupported, byDomain };
 }
 
 /** 예약 질문 목록(순수) — CLARIFY 로 표면화할 한 줄씩. 범위 밖 도메인의 Reserved 도 조용히 넘기지 않는다. */
 function reservationQuestions(res) {
   const out = [];
   for (const r of res.reserved) for (const i of r.issues) out.push({ key: r.key, code: i.code, msg: i.msg });
-  for (const k of res.unsupported || []) out.push({ key: k, code: 'unsupported-domain', msg: 'Reserved 는 지금 PLAN 에만 쓴다([PRO-32] §8-1) — 이 문서는 대기로 취급되지 않고 작업대 활성 표에서도 빠진다. 보류 사유는 증거 칸에 적고 status 는 Draft 로.' });
+  for (const k of res.unsupported || []) out.push({ key: k, code: 'unsupported-domain', msg: 'Reserved 는 PLAN · WO · WF 에 쓴다([PRO-32] · [PRO-37]) — 이 문서는 대기로 취급되지 않는다. status 는 그 도메인의 어휘로 적어라.' });
   return out;
 }
 

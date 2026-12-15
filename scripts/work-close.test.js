@@ -195,5 +195,26 @@ try {
 check('산문 status 의 첫 토큰이 상류 어휘면 그 토큰', parseWo('.union-stack/sprint/WO-60_x.md', ['---', 'id: WO-60', 'status: Active — core production green (2026-10)', 'parent: PLAN-01a', '---', '## 목표'].join('\n')).status, 'Active');
 check('rawStatus 는 원문 보존', parseWo('.union-stack/sprint/WO-60_x.md', ['---', 'id: WO-60', 'status: Active — core production green (2026-10)', 'parent: PLAN-01a', '---', '## 목표'].join('\n')).rawStatus, 'Active — core production green (2026-10)');
 
+// --- [PRO-37] WO 예약 — 활성 표에서 빠지고 예약 절에 보인다. 착수 조건·재검토일·빈 절을 레코드에 싣는다 ---
+{
+  const { emptySections } = require('./work-close');
+  const RES = ['---', 'id: WO-70a-1', 'title: (예시) 결제 연동', 'status: Reserved', 'start_when: "계약 체결 · [WO-70a-2] 종결"   # 필수', 'review_by: 2027-02-01  # 재검토일',
+    'parent: PLAN-70a', 'evidence: "none — 예약(착수 전)"', 'closed_by: []', '---', '# [WO-70a-1] x', '', '## 목표', '결제사 연동을 붙인다.', '', '## 수용 기준', '- ', '', '<!-- 안내 -->', '## 증거', '- 닫을 때 적는다.'].join('\n');
+  const rw = parseWo('.union-stack/sprint/WO-70a-1_x.md', RES);
+  check('예약 필드: 따옴표·끝 주석을 뗀 착수 조건과 재검토일', rw.status === 'Reserved' && rw.startWhen === '계약 체결 · [WO-70a-2] 종결' && rw.reviewBy === '2027-02-01');
+  check('빈 절: 내용 없는 목록 기호·주석만 있는 절', JSON.stringify(rw.emptySections) === '["수용 기준"]');
+  check('빈 절: 헤딩이 없는 절은 누락의 몫(겹쳐 묻지 않는다)', JSON.stringify(emptySections(null, '## 목표\n\n')) === '["목표"]');
+  check('예약 필드가 없으면 null', wo.startWhen === null && wo.reviewBy === null);
+  const t = buildTable([{ ...FULL_WO, status: 'Active' }, rw, { ...rw, id: '70a-3', startWhen: null, reviewBy: null }], new Set(['WO-70a-1']));
+  const [activePart, reservedPart] = t.split('### 예약');
+  check('예약 WO 는 활성 표에 없다', activePart.includes('[WO-01a-1]') && !activePart.includes('WO-70a-1'));
+  check('예약 절: 착수 조건 · 재검토일', !!reservedPart && /\| \[WO-70a-1\] \|.*계약 체결 · \[WO-70a-2\] 종결.*\| 2027-02-01 \|/.test(reservedPart));
+  check('예약 절: 조건 충족은 "착수 판단 후보"로만 표시', /WO-70a-1.*착수 판단 후보/.test(reservedPart) && !/WO-70a-3.*착수 판단 후보/.test(reservedPart));
+  check('예약 절: 조건 미기입도 드러낸다', /\[WO-70a-3\].*미기입.*\| — \|/.test(reservedPart));
+  check('예약이 없으면 절도 없다(기존 뷰와 같은 꼴)', !buildTable([{ ...FULL_WO, status: 'Active' }]).includes('예약'));
+  check('활성 0 + 예약 1 이면 빈 행과 예약 절', (() => { const x = buildTable([rw]); return x.includes('활성 WO 없음') && x.includes('### 예약'); })());
+  check('예약 절은 마커 블록에 그대로 주입된다', inject(NX, t).includes('### 예약') && inject(NX, t).includes('worktable:end'));
+}
+
 console.log(`work-close.test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

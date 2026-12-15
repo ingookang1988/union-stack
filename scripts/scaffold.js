@@ -9,7 +9,8 @@
 //            성공 바 ≤ MAX_TOKENS(400) — 뼈대가 짐이 되면 안 된다.
 // 하지 않는 것: 본문 작성·요약([ADR-12]) · 기존 문서 수정 · WO 외 도메인(요구가 생기면 확장 — 미지원 CLARIFY).
 // 기본은 dry-run(계획 + 본문 출력). `--write` 만 파일을 만든다. 같은 파일이 있으면 거부.
-// 실행: node scripts/scaffold.js WO --parent PLAN-01a [--title …] [--slug …] [--lineage b] [--id 01a-3] [--write] [--json] [--contract]
+// 예약 발행([PRO-37] ⑤): `--reserved --start-when "<조건>" [--review-by YYYY-MM-DD]` — status Reserved 로 찍는다. 조건이 없으면 거부.
+// 실행: node scripts/scaffold.js WO --parent PLAN-01a [--title …] [--slug …] [--lineage b] [--id 01a-3] [--reserved --start-when … [--review-by …]] [--write] [--json] [--contract]
 const fs = require('fs');
 const path = require('path');
 const { buildIndex } = require('./zfs_index');
@@ -86,7 +87,7 @@ function slugOf(slug, title) {
 }
 
 /** 뼈대 본문(순수). 선택 절은 주석 한 줄로만 안내 — 뼈대가 예산을 먹으면 안 된다. */
-function renderBody({ domain, id, title, parent, sections, adopter = false }) {
+function renderBody({ domain, id, title, parent, sections, adopter = false, reserved = false, startWhen = null, reviewBy = null }) {
   const [goal, accept, evidence] = sections;
   // 머리글의 상류 ID 는 어답터에서 [up:ID]([WO-29a-3]) — 로컬 ID(parent·자기)는 그대로다.
   const head = `<!-- [Wiki] 작업 지시. 상태 정본은 이 frontmatter \`status:\` 하나뿐이다([PRO-15]). scaffold 생성 — 선택 절(배경·설계·절차)은 필요할 때만 추가. -->`;
@@ -95,9 +96,10 @@ function renderBody({ domain, id, title, parent, sections, adopter = false }) {
     '---',
     `id: ${domain}-${id}`,
     `title: ${title}`,
-    'status: Draft',
+    // 예약 발행([PRO-37] ⑤) — 조건은 start_when 한 곳에만 적는다(제목의 "(보류)"·증거 칸 산문 대신).
+    ...(reserved ? ['status: Reserved', `start_when: ${JSON.stringify(String(startWhen))}`, ...(reviewBy ? [`review_by: ${reviewBy}`] : [])] : ['status: Draft']),
     `parent: ${parent}`,
-    'evidence: "none — 착수 전"',
+    reserved ? 'evidence: "none — 예약(착수 전)"' : 'evidence: "none — 착수 전"',
     'closed_by: []',
     'version: 1.0',
     '---',
@@ -116,8 +118,13 @@ function renderBody({ domain, id, title, parent, sections, adopter = false }) {
 }
 
 /** 계획(루트 읽기만): {ok, issues[], domain, id, basis, file, body, tokens, parent}. */
-function plan(root, { domain, parent, title, slug, lineage = 'a', id: forcedId, write = false }) {
+function plan(root, { domain, parent, title, slug, lineage = 'a', id: forcedId, write = false, reserved = false, startWhen = null, reviewBy = null }) {
   const issues = [];
+  // 조건 없는 예약은 방치와 구별되지 않는다([PRO-32] · [PRO-37] ⑤) — 만들고 나서 묻지 않고, 만들기 전에 거부한다.
+  const cond = startWhen && String(startWhen).trim() ? String(startWhen).trim() : null;
+  if (reserved && !cond) issues.push('--reserved 에는 --start-when "<조건>" 이 필요하다 — 무엇이 되면 시작하는가? 조건 없는 예약은 만들지 않는다([PRO-37])');
+  if (!reserved && cond) issues.push('--start-when 은 --reserved 와 함께 쓴다 — 예약이 아니면 착수 조건을 적지 않는다');
+  if (reviewBy && !/^\d{4}-\d{2}-\d{2}$/.test(String(reviewBy))) issues.push(`--review-by 는 날짜(YYYY-MM-DD)다: ${reviewBy}`);
   if (!SUPPORTED.has(domain)) return { ok: false, issues: [`도메인 ${domain || '(없음)'} 은 미지원 — 지금은 WO 만(요구가 생기면 확장)`] };
   if (!parent) return { ok: false, issues: ['--parent DOMAIN-ID 가 필요하다 — WO 는 부모 없이 발행하지 않는다([PRO-19])'] };
   const cfg = loadAdapter(root);
@@ -135,14 +142,14 @@ function plan(root, { domain, parent, title, slug, lineage = 'a', id: forcedId, 
   const file = `${DIR[domain]}/${domain}-${id}_${sl}.md`;
   if (!isValidName(path.basename(file))) return { ok: false, issues: [`파일명이 ZFS 문법에 맞지 않는다: ${path.basename(file)}`], domain, id, parent };
   if (fs.existsSync(path.join(root, file))) return { ok: false, issues: [`${file} 이 이미 있다 — 덮어쓰지 않는다`], domain, id, parent, file };
-  const body = renderBody({ domain, id, title: t, parent, sections: sectionNames(cfg), adopter: !isTemplateRepo(root) });
+  const body = renderBody({ domain, id, title: t, parent, sections: sectionNames(cfg), adopter: !isTemplateRepo(root), reserved, startWhen: cond, reviewBy });
   const tokens = estimateTokens(body);
   if (tokens > MAX_TOKENS) issues.push(`뼈대가 ${tokens} tok — 상한 ${MAX_TOKENS}(뼈대는 짐이 되면 안 된다)`);
   return { ok: !issues.length, issues, domain, id, basis: prop ? prop.basis : 'forced', file, body, tokens, parent, written: false, write };
 }
 
 function parseArgs(argv) {
-  const o = { domain: null, parent: null, title: null, slug: null, lineage: 'a', id: null, write: false, json: false };
+  const o = { domain: null, parent: null, title: null, slug: null, lineage: 'a', id: null, write: false, json: false, reserved: false, startWhen: null, reviewBy: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = argv[i + 1]; if (v == null || v.startsWith('--')) return null; i++; return v; };
@@ -151,6 +158,9 @@ function parseArgs(argv) {
     else if (a === '--slug') o.slug = val();
     else if (a === '--lineage') o.lineage = val() || 'a';
     else if (a === '--id') o.id = val();
+    else if (a === '--reserved') o.reserved = true;
+    else if (a === '--start-when') o.startWhen = val();
+    else if (a === '--review-by') o.reviewBy = val();
     else if (a === '--write') o.write = true;
     else if (a === '--json') o.json = true;
     else if (!a.startsWith('--') && !o.domain) o.domain = a.toUpperCase();
@@ -175,7 +185,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   }
   console.log(`# scaffold ${p.domain}-${p.id} (${p.basis === 'legacy-max' ? '레거시 전역 최대+1' : p.basis === 'forced' ? '지정 ID' : '부모 아래 다음 자식'}) ← parent ${p.parent}`);
   console.log(`  파일: ${p.file}  ·  ${p.tokens} tok / 상한 ${MAX_TOKENS}`);
-  if (p.written) console.log('  생성됨. 다음: 본문 작성 → `node scripts/work-close.js --table --write`(작업대 뷰) → status 를 Active 로.');
+  if (p.written) console.log(o.reserved ? '  생성됨(예약). 다음: 본문 작성 → `node scripts/work-close.js --table --write`(작업대 예약 절). 착수는 사람이 정한다 — 그때 status 를 Active 로.' : '  생성됨. 다음: 본문 작성 → `node scripts/work-close.js --table --write`(작업대 뷰) → status 를 Active 로.');
   else { console.log('  dry-run — 아래 본문을 확인하고 `--write` 로 만든다.\n'); console.log(p.body); }
   return OUTCOME.PASS;
 }
