@@ -71,3 +71,4 @@
 - [2026-12-09][EVD-ci] gates green @ 6b5e256 (run 48431953611) — ci.js chain in container ([TOOL-27])
 - [2026-12-09][EVD-ci] gates green @ 96f31d5 (run 48433072876) — ci.js chain in container ([TOOL-27])
 - [2026-12-15][EVD-ci] gates green @ 06f6df6 (run 49442573598) — ci.js chain in container ([TOOL-27])
+- [2026-12-15][EVD-ci] gates green @ ead1ba7 (run 49444186058) — ci.js chain in container ([TOOL-27])
