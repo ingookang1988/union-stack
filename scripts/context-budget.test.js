@@ -81,5 +81,43 @@ try {
   check('gatherInjects 단독', gatherInjects(tmpI).sum === 30);
 } finally { fsB.rmSync(tmpI, { recursive: true, force: true }); }
 
+// --- [PRO-36] ③ 구간 판정 — 목표 이하 OK · 목표~경고 INFO · 경고 초과 OVER. over 는 경고 초과만 센다 ---
+{
+  const { bandsOf, bundleTarget, bundleScope, WARN, PER_PLAN } = require('./context-budget');
+  const band = computeBudget([
+    { name: 'a', tokens: 1400, budget: 1500, warn: 2500 },
+    { name: 'b', tokens: 1800, budget: 1500, warn: 2500 },
+    { name: 'c', tokens: 2600, budget: 1500, warn: 2500 },
+    { name: 'd', tokens: 900, budget: 800 },
+  ], 4000, 5300);
+  check('구간: OK · INFO · OVER · 구간 없는 항목은 목표 초과 = OVER', JSON.stringify(band.rows.map(r => r.status)) === '["OK","INFO","OVER","OVER"]');
+  check('구간: over 는 경고 초과(항목 2 + 총합 1)만, info 는 따로', band.over === 3 && band.info === 1 && band.healthy === false && band.totalStatus === 'OVER');
+  check('총합: 목표~경고는 INFO(초과 아님)', (() => { const t = computeBudget([{ name: 'a', tokens: 4500, budget: 5000 }], 4000, 5300); return t.totalStatus === 'INFO' && t.over === 0 && t.info === 1 && t.healthy; })());
+  check('총합 경고선 미지정 = 목표(종전 동작)', computeBudget([{ name: 'a', tokens: 4500, budget: 5000 }], 4000).over === 1);
+  const d = bandsOf({});
+  check('기본 구간: handoff 1500/2500 · 상시 필수는 구간 없음', d.handoff.target === 1500 && d.handoff.warn === WARN.handoff && d.project.warn === d.project.target && d.profile.warn === d.profile.target);
+  check('기본 구간: 총합 경고 = 세 항목 경고의 합 · WO 1500/2000', d.total.target === 4000 && d.total.warn === 2000 + 800 + 2500 && d.wo.target === 1500 && d.wo.warn === 2000);
+  const p = bandsOf({}, { scopePlans: 3 });
+  check('비례 증분: 묶음 범위 PLAN 1개당 +100(목표·경고·총합)', p.handoff.target === 1500 + 3 * PER_PLAN && p.handoff.warn === 2500 + 300 && p.handoff.proportional === 300 && p.total.target === 4300);
+  const o = bandsOf({ handoff: 2200 });
+  check('어답터가 목표만 덮었으면 경고 = 그 목표(종전 동작 — 영향 없음)', o.handoff.target === 2200 && o.handoff.warn === 2200);
+  check('어답터 경고선 덮어쓰기 · 목표보다 낮은 경고선은 목표로 올린다', bandsOf({ handoff: 2000, handoffWarn: 3000 }).handoff.warn === 3000 && bandsOf({ handoffWarn: 1000 }).handoff.warn === 1500);
+  check('어답터가 총합만 덮었으면 총합 경고 = 그 값', bandsOf({ total: 5000 }).total.warn === 5000);
+  check('묶음 문서 목표: 1500 + WO 1건당 60', bundleTarget(0) === 1500 && bundleTarget(10) === 2100);
+  const tmpW = fsB.mkdtempSync(pathB.join(require('os').tmpdir(), 'cb-wf-'));
+  try {
+    fsB.mkdirSync(pathB.join(tmpW, '.union-stack/sprint'), { recursive: true });
+    check('묶음 없음 → 범위 0', bundleScope(tmpW).plans === 0);
+    fsB.writeFileSync(pathB.join(tmpW, '.union-stack/sprint/WF-00a_x.md'), '---\nid: WF-00a\nstatus: Active\nscope: [PLAN-01a, PLAN-02]\nwos: [WO-01a-1, WO-02a-1, WO-02a-2]\n---\n# x\n');
+    fsB.writeFileSync(pathB.join(tmpW, '.union-stack/sprint/WF-00b_y.md'), '---\nid: WF-00b\nstatus: Closed\nscope: [PLAN-03]\n---\n');
+    fsB.writeFileSync(pathB.join(tmpW, '.union-stack/sprint/WF-00c_z.md'), '---\nid: WF-00c\nstatus: Draft\nscope: [PLAN-04]\n---\n');
+    const sc = bundleScope(tmpW);
+    check('진행 중(Active·Verifying) 묶음만 센다 — 초안·종결은 0', sc.plans === 2 && sc.wos === 3 && sc.bundles.join() === 'WF-00a');
+    const gw = gather(tmpW);
+    check('gather: 비례 증분이 handoff 목표에 반영', gw.bands.handoff.target === 1700 && gw.rows[2].budget === 1700 && gw.scope.plans === 2);
+  } finally { fsB.rmSync(tmpW, { recursive: true, force: true }); }
+  check('gather: 이동 가능분 묶음', g.movable && Array.isArray(g.movable.items) && typeof g.movable.total === 'number');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

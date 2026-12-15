@@ -123,9 +123,17 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
       value: `${oversize.length} > ${SIZE_CAP_KB}KB`,
       note: oversize.map(o => `${o.file}:${o.kb}KB → ${o.rotatable ? '회전(archive_ledger/)' : 'ZFS 계보로 분할'}`).join(' ') },
     { name: 'ref integrity', status: 'INFO', value: `${brokenRefs} unresolved bracket refs (advisory)` },
-    { name: 'context budget', status: budget && budget.over ? 'WARN' : 'OK',
-      value: budget ? `${budget.total}/${budget.totalCap} tok bootstrap` : 'n/a',
-      note: budget && budget.over ? budget.rows.filter(r => r.status === 'OVER').map(r => `${r.name}:${r.tokens}>${r.budget}`).join(' ') : '' },
+    // 구간 판정([PRO-36] ③⑤): 경고 초과 = WARN · 목표만 넘음 = INFO · 이동 가능분(옮길 곳이 정해진 초과)이 남았으면 WARN — 차단은 없다.
+    (() => {
+      const mv = budget && budget.movable ? budget.movable : { items: [], total: 0 };
+      const over = budget && budget.over, info = budget && budget.info;
+      const bits = [];
+      if (over) bits.push(budget.rows.filter(r => r.status === 'OVER').map(r => `${r.name}:${r.tokens}>${r.warn || r.budget}`).join(' ') || `total:${budget.total}>${budget.totalWarn || budget.totalCap}`);
+      if (info) bits.push('목표 초과(경고 아래): ' + budget.rows.filter(r => r.status === 'INFO').map(r => `${r.name}:${r.tokens}>${r.budget}`).join(' '));
+      if (mv.total) bits.push(`이동 가능분 ${mv.total} tok(${mv.items.length}건) — context-budget 보고 2번`);
+      return { name: 'context budget', status: over || mv.total ? 'WARN' : info ? 'INFO' : 'OK',
+        value: budget ? `${budget.total}/${budget.totalCap} tok bootstrap${mv.total ? ` · 이동 가능분 ${mv.total}` : ''}` : 'n/a', note: bits.join(' · ') };
+    })(),
     { name: 'lock exposure', status: locked.length ? 'WARN' : 'OK',
       value: `${locked.length} Verifying`, note: locked.map(l => `${l.domain}-${l.id}`).join(' ') },
   ];

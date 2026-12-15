@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-22] blocks-index
 
 ## 용도
+원장·제안의 재제안 차단 표식을 모아 AGENTS.md 마커 블록에 컴파일한다([PRO-14]).
+
 원장·제안의 `blocks:`/`reopen_when:` 표식을 모아 AGENTS.md 마커 블록에 컴파일한다 — 이미 결정된 방향의 재제안을 다음 세션이 반복하지 않게([PRO-14]).
 
 ## 언제 쓰나

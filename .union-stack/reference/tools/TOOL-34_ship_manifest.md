@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-34] ship-manifest
 
 ## 용도
+어답터에 가는 스크립트 목록을 `@ship` 정의 지점 태그에서 생성한다([PRO-24]).
+
 어답터에 가는 스크립트를 **상류가 열거**한다([PRO-24] ①(c) · §9 ①). 수기 목록이 아니라 정의 지점 태그(`// @ship upstream-only` · `// @ship optional`)에서
 `scripts/ship-manifest.json` 을 생성하고, `template-update` 가 로컬·상류 매니페스트를 각각 읽어 상류 전용 스크립트(eval · eval-arm · fetch-eval ·
 scenario-rubric · token-accounting · hook-replay · check-prereqs · adopter-arm · e6-workspace · adopter-census)를 배송·보고에서 뺀다. 매니페스트 밖의 로컬 스크립트는

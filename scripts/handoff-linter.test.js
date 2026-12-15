@@ -117,5 +117,32 @@ check('예산 인자 주입: 보고되는 budget 값', analyze(bloated, 100000).
   check('메시지에 --handoff 안내', analyze(FULL, 100000, { census: R(1) }).findings.find(f => f.rule === 'adopter-deviation-unrelayed').msg.includes('--handoff'), true);
 }
 
+// --- [PRO-36] ③ 구간 — 목표를 넘어도 경고선 아래면 소견이 아니라 참고다 ---
+{
+  const mid = FULL + '## 붙임\n' + '가'.repeat(600);
+  const tk = analyze(mid, 100000).tokens;
+  const r1 = analyze(mid, tk - 10, { warn: tk + 500 });
+  check('목표~경고: budget 소견 없음 + 참고 1', [r1.findings.some(f => f.rule === 'budget'), r1.notes.map(n => n.rule), r1.warn], [false, ['budget-over-target'], tk + 500]);
+  check('경고 초과: budget 소견', analyze(mid, tk - 600, { warn: tk - 100 }).findings.some(f => f.rule === 'budget'), true);
+  check('경고선 미지정: 목표가 곧 경고선(종전 동작)', analyze(mid, tk - 10).findings.some(f => f.rule === 'budget'), true);
+  check('목표 내: 참고 없음', analyze(FULL, 100000).notes, []);
+}
+// --- [PRO-36] ④ 체류 항목 — 3세션 넘게 미결에 머문 항목을 항목 단위로 낸다 ---
+{
+  const { staleItems, openItems, STALE_SESSIONS } = require('./handoff-linter');
+  const H = items => '## 1. 세션 요약\n- s\n## 2. 변경 위치\n- [WO-01a-1]\n## 3. 다음 작업\n→ [WO-01a-2]\n## 4. 미해결 / 주의\n' + items.map(i => '- ' + i).join('\n') + '\n## 5. 검증 상태\n- ok\n';
+  const A = '권한 가드 미결(범위 밖): CI 체인에서 비차단 · strict 자동 호출 부재 · 행 삭제 무검사', B = '새로 생긴 항목';
+  check('미결 항목 추출(최상위 목록 줄)', openItems(H([A, B])), [A, B]);
+  check('임계는 3세션', STALE_SESSIONS, 3);
+  check('3세션째는 아직 아니다', staleItems(H([A]), [H([A]), H([A])]), []);
+  check('4세션째부터 낸다(항목과 횟수)', staleItems(H([A, B]), [H([A]), H([A]), H([A])]), [{ item: A, sessions: 4 }]);
+  check('끊겼다 다시 생긴 항목은 연속 구간만 센다', staleItems(H([A]), [H([A]), H([B]), H([A]), H([A])]), []);
+  check('수치만 고친 같은 항목은 한 항목(머리 40자)', staleItems(H([A + ' — 3건']), [H([A + ' — 2건']), H([A]), H([A])]).map(s => s.sessions), [4]);
+  check('이력 없음 → 빈 배열', staleItems(H([A]), []), []);
+  const withPrior = analyze(H([A]), 100000, { priors: [H([A]), H([A]), H([A])] });
+  check('analyze: 체류 항목은 소견(stale-item)', withPrior.findings.map(f => f.rule), ['stale-item']);
+  check('analyze: 이력을 안 주면 묻지 않는다', analyze(H([A]), 100000).findings, []);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

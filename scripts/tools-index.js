@@ -13,6 +13,9 @@ const path = require('path');
 const TOOLS_DIR = '.union-stack/reference/tools';
 const AGENTS = 'AGENTS.md';
 const BLOCK_RE = /(<!-- tools-index:begin[^\n]*-->)\r?\n([\s\S]*?)(<!-- tools-index:end -->)/;
+// 색인 한 줄의 길이 상한([PRO-36] ④ — 잠정 160자). 색인은 상시 주입이라 줄이 길면 전 세션이 그만큼을 낸다.
+// 넘는 줄은 **자르지 않는다** — 문장 중간에서 끊기면 뜻이 덜 전달된다. 카드의 `## 용도` 첫 줄을 고쳐 쓰게 한다(상세는 카드 본문).
+const LINE_MAX = 160;
 
 /** 카드 텍스트 → {id,title,kind,impl,purpose} (순수). frontmatter 없거나 필드 부족 시 null. */
 function parseCard(txt) {
@@ -27,13 +30,23 @@ function parseCard(txt) {
   return { id, title, kind: kind || '?', impl, purpose: p ? p[1].trim() : '' };
 }
 
+/** 카드 → 색인 한 줄(순수). */
+const lineOf = c => `- **[${c.id}]** ${c.title} — ${c.purpose} (\`${c.impl}\`)`;
+
 /** 카드 목록 → 인덱스 본문(순수, id 정렬 — 한 도구 = 한 줄). */
 function buildIndex(cards) {
   return cards
     .filter(Boolean)
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map(c => `- **[${c.id}]** ${c.title} — ${c.purpose} (\`${c.impl}\`)`)
+    .map(lineOf)
     .join('\n');
+}
+
+/** 길이 상한을 넘은 줄(순수) — [{id, length, excess}] (id 정렬). excess = 상한 뒤의 글자들(이동 가능분 계측용). */
+function overlong(cards, max = LINE_MAX) {
+  return cards.filter(Boolean).sort((a, b) => a.id.localeCompare(b.id))
+    .map(c => ({ id: c.id, line: lineOf(c) })).filter(x => x.line.length > max)
+    .map(x => ({ id: x.id, length: x.line.length, excess: x.line.slice(max) }));
 }
 
 /**
@@ -61,7 +74,15 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   const write = argv.includes('--write');
   const agentsPath = path.join(root, AGENTS);
   const current = fs.readFileSync(agentsPath, 'utf8');
-  const expected = inject(current, buildIndex(gather(root)));
+  const cards = gather(root);
+  const expected = inject(current, buildIndex(cards));
+  // 줄 길이([PRO-36] ④)는 질문이다 — 드리프트 게이트(exit 1)와 섞지 않는다. 요약을 고친 뒤 --write.
+  const long = overlong(cards);
+  const surface = () => {
+    if (!long.length) return;
+    console.error(`\n[tools-index] 줄 길이 ${LINE_MAX}자 초과 ${long.length}건 (CLARIFY — 차단하지 않는다, [PRO-36]): 카드의 \`## 용도\` 첫 줄을 짧게 고쳐 쓰고 상세는 카드 본문으로.`);
+    long.forEach(l => console.error(`  ? ${l.id} ${l.length}자`));
+  };
   if (expected === null) {
     console.error('tools-index: AGENTS.md에 마커 블록(<!-- tools-index:begin/end -->)이 없음 — 블록을 먼저 추가하라.');
     return 1;
@@ -69,6 +90,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   if (write) {
     if (expected !== current) { fs.writeFileSync(agentsPath, expected); console.log('tools-index: AGENTS.md 인덱스 블록 갱신.'); }
     else console.log('tools-index: 이미 최신.');
+    surface();
     return 0;
   }
   if (expected !== current) {
@@ -76,9 +98,10 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     return 1;
   }
   console.log('tools-index 통과: 인덱스가 카탈로그와 일치.');
+  surface();
   return 0;
 }
 
-module.exports = { parseCard, buildIndex, inject, gather, TOOLS_DIR };
+module.exports = { parseCard, buildIndex, overlong, inject, gather, TOOLS_DIR, LINE_MAX };
 
 if (require.main === module) process.exit(run());

@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-14] worktree 헬퍼
 
 ## 용도
+계보 서브트리별 git worktree 를 만들고 지운다 — 락이 아닌 파티션의 물리 격리([PRO-05]).
+
 계보 서브트리별 git worktree(`../<repo>-wt-<id>`, 브랜치 `fleet/<id>`)를 생성/제거한다 — [PRO-05] "락이 아닌 파티션"의 물리 격리 수단.
 
 ## 언제 쓰나

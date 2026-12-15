@@ -14,15 +14,17 @@
 const fs = require('fs');
 const path = require('path');
 const { OUTCOME, withContract } = require('./gate-contract');
-const { estimateTokens, budgetsFor, BUDGETS } = require('./context-budget');
+const { estimateTokens, bandsOf, bundleScope, BUDGETS, WARN } = require('./context-budget');
 
 const HANDOFF_PATH = '.union-stack/sprint/HANDOFF.md';
+// 체류 임계([PRO-13] "3세션 생존 = 오라우팅" · [PRO-36] ④) — 이 횟수를 **넘게** 미결에 머문 항목은 옮길 곳이 정해져 있다.
+const STALE_SESSIONS = 3;
 
 // 계약 선언([PRO-11] — [GRAM-12c] 꼴).
 const CONTRACT = {
   gate: 'Handoff Gate (handoff-linter)',
   input: '.union-stack/sprint/HANDOFF.md 전문',
-  predicate: `5부 존재 + 빈 부의 '— 해당 없음' 명시 + 토큰 예산 ${BUDGETS.handoff} tok 이내 + §3 다음 작업의 WO 진입점([PRO-19])`,
+  predicate: `5부 존재 + 빈 부의 '— 해당 없음' 명시 + 토큰 경고선 ${WARN.handoff} tok 이내(목표 ${BUDGETS.handoff} — 넘으면 참고, [PRO-36]) + §3 다음 작업의 WO 진입점([PRO-19]) + ${STALE_SESSIONS}세션 넘게 머문 미결 항목 없음`,
   scope: '구조·크기만 본다 — 항목의 라우팅 적합성(§3 트리)·ID 포인터의 유효성(WO 존재는 미확인)·내용 품질은 보지 않음',
   outcomes: ['PASS', 'CLARIFY'],
   failure_mode: 'REJECT 없음 — 어떤 판정도 커밋·세션 종료를 막지 않는다([PRO-13] §5). CLARIFY로 표면화만',
@@ -77,13 +79,72 @@ function partBody(text, key) {
   return sec ? sec.body.join('\n').trim() : '';
 }
 
-/** 순수 분석: 본문 → {findings, tokens, budget}. findings는 전부 CLARIFY급. */
-function analyze(text, budget = BUDGETS.handoff, { upstream = null, census = null } = {}) {
-  const findings = [];
+/** 미결(§4) 항목(순수) — 최상위 목록 줄. 들여쓴 하위 줄은 윗 항목에 딸린다. */
+function openItems(text) {
+  const sec = assignParts(parseSections(text)).open;
+  return sec ? sec.body.filter(l => /^[-*]\s+\S/.test(l)).map(l => l.replace(/^[-*]\s+/, '').trim()) : [];
+}
+/** 항목의 동일성 키(순수) — 머리 40자. 수치·날짜를 고쳐 쓴 같은 항목을 한 항목으로 본다(전문 일치는 매 세션 새 항목이 된다). */
+const itemKey = s => String(s).replace(/\s+/g, ' ').slice(0, 40);
+
+/**
+ * 체류 항목(순수) — [PRO-36] ④. priors: 직전 세션들의 HANDOFF 본문(최신 → 과거). 이번 세션을 1 로 세고,
+ * 같은 항목이 **연속해서** 실려 온 직전 세션 수를 더한다. max 를 넘은 항목만 낸다: [{item, sessions}].
+ * 이력이 없으면(신규 레포·git 없음) 빈 배열 — 못 잰 것을 체류로 쓰지 않는다.
+ */
+function staleItems(text, priors = [], max = STALE_SESSIONS) {
+  const prev = (priors || []).map(t => new Set(openItems(t).map(itemKey)));
+  const out = [];
+  for (const item of openItems(text)) {
+    const k = itemKey(item);
+    let n = 1;
+    for (const set of prev) { if (set.has(k)) n++; else break; }
+    if (n > max) out.push({ item, sessions: n });
+  }
+  return out;
+}
+
+/** 직전 세션들의 HANDOFF 본문(얇은 git 층) — session_id 가 다른 판만, 최신 → 과거로 최대 n 개. git 없음·이력 없음 = []. */
+function priorHandoffs(root, n = 8) {
+  try {
+    const { execFileSync } = require('child_process');
+    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 });
+    const sid = t => ((String(t).match(/^session_id:[ \t]*(.+?)\s*$/m) || [])[1] || null);
+    let cur = null;
+    try { cur = sid(fs.readFileSync(path.join(root, HANDOFF_PATH), 'utf8')); } catch { /* 없음 */ }
+    const seen = new Set([cur]);
+    const out = [];
+    for (const sha of git(['log', '--format=%H', '-n', '40', '--', HANDOFF_PATH]).split(/\r?\n/).filter(Boolean)) {
+      if (out.length >= n) break;
+      let txt;
+      try { txt = git(['show', `${sha}:${HANDOFF_PATH}`]); } catch { continue; }
+      const id = sid(txt);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(txt);
+    }
+    return out;
+  } catch { return []; }
+}
+
+/**
+ * 순수 분석: 본문 → {findings, notes, tokens, budget, warn}. findings는 전부 CLARIFY급, notes 는 참고(INFO)다.
+ * 구간([PRO-36] ③): budget = 목표, warn = 경고선. warn 을 안 주면 목표가 곧 경고선이다(종전 동작).
+ * priors: 직전 세션들의 HANDOFF 본문 — 주면 체류 항목을 항목 단위로 낸다.
+ */
+function analyze(text, budget = BUDGETS.handoff, { upstream = null, census = null, warn = null, priors = null } = {}) {
+  const findings = [], notes = [];
   const tokens = estimateTokens(text);
-  if (tokens > budget) {
+  const limit = warn && warn > budget ? warn : budget;
+  if (tokens > limit) {
     findings.push({ rule: 'budget', msg:
-      `예산 초과 ${tokens}/${budget} tok — 자르지 말고 [PRO-13] §3 트리로 라우팅하라(결정→ledger, 반복 함정→lessons, 재도출 가능→버림)` });
+      `예산 초과 ${tokens}/${limit} tok — 자르지 말고 [PRO-13] §3 트리로 라우팅하라(결정→ledger, 반복 함정→lessons, 재도출 가능→버림)` });
+  } else if (tokens > budget) {
+    notes.push({ rule: 'budget-over-target', msg: `목표 ${budget} tok 를 넘었다(${tokens} · 경고선 ${limit}) — 범위가 커서인가, 옮길 것이 남아서인가([PRO-36] ③)` });
+  }
+  for (const s of (priors ? staleItems(text, priors) : [])) {
+    findings.push({ rule: 'stale-item', msg:
+      `미결 항목이 ${s.sessions}세션째 머문다(임계 ${STALE_SESSIONS}): "${s.item.slice(0, 60)}${s.item.length > 60 ? '…' : ''}" — WO · 원장 · 교훈 후보 · 삭제 중 하나로 옮겨라([PRO-36] ④)` });
   }
   const assigned = assignParts(parseSections(text));
   for (const p of PARTS) {
@@ -125,7 +186,7 @@ function analyze(text, budget = BUDGETS.handoff, { upstream = null, census = nul
         `어답터 이탈 신규 ${newCountOf(census)}건(census ${census.date}) — §3 또는 §4 에 언급이 없다. \`node scripts/adopter-census.js --handoff\` 한 줄을 §4 에 붙이고 조치는 사람에게([PRO-29] ②)` });
     }
   }
-  return { findings, tokens, budget };
+  return { findings, notes, tokens, budget, warn: limit };
 }
 const CENSUS_MENTION = /어답터 이탈|adopter-census|census/i;
 const newCountOf = round => round.rows.reduce((n, r) => n + (r.delta ? r.delta.new.length : 0), 0);
@@ -154,7 +215,9 @@ function run(argv = process.argv.slice(2)) {
     console.log('HANDOFF 린터: HANDOFF.md 없음 — 건너뜀(신규 프로젝트 보호).');
     return OUTCOME.PASS;
   }
-  const r = analyze(fs.readFileSync(p, 'utf8'), budgetsFor(root).handoff, { upstream: readUpstream(root), census: readCensus(root) }); // adapter.json budgets.handoff 가 있으면 그 값([ADR-29])
+  // 구간은 adapter.json budgets(handoff · handoffWarn)와 진행 중 묶음의 범위에서 온다([ADR-29] · [PRO-36] ③).
+  const band = bandsOf(require('./adapter').load(root).budgets || {}, { scopePlans: bundleScope(root).plans }).handoff;
+  const r = analyze(fs.readFileSync(p, 'utf8'), band.target, { warn: band.warn, priors: priorHandoffs(root), upstream: readUpstream(root), census: readCensus(root) });
   if (argv.includes('--json')) { console.log(JSON.stringify(r, null, 2)); return r.findings.length ? OUTCOME.CLARIFY : OUTCOME.PASS; }
   if (r.findings.length) {
     console.error(`\n[HANDOFF 린터] CLARIFY — 표면화만, 차단하지 않는다([PRO-13]):`);
@@ -162,10 +225,11 @@ function run(argv = process.argv.slice(2)) {
     console.error('');
     return OUTCOME.CLARIFY;
   }
-  console.log(`HANDOFF 린터 통과: 5부 완비 · ${r.tokens}/${r.budget} tok.`);
+  console.log(`HANDOFF 린터 통과: 5부 완비 · ${r.tokens}/${r.budget} tok${r.warn > r.budget ? ` (경고선 ${r.warn})` : ''}.`);
+  r.notes.forEach(n => console.log(`  · (${n.rule}) ${n.msg}`));
   return OUTCOME.PASS;
 }
 
-module.exports = { readUpstream, readCensus, UPSTREAM_MENTION, CENSUS_MENTION, analyze, parseSections, assignParts, partBody, run, CONTRACT, PARTS, HANDOFF_PATH };
+module.exports = { openItems, staleItems, priorHandoffs, STALE_SESSIONS, readUpstream, readCensus, UPSTREAM_MENTION, CENSUS_MENTION, analyze, parseSections, assignParts, partBody, run, CONTRACT, PARTS, HANDOFF_PATH };
 
 if (require.main === module) process.exit(withContract(CONTRACT, run)());

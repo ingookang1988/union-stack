@@ -174,6 +174,17 @@ check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /
   const rwOld = computeHealth({ ...hb2, roadmap: { phases: 1, active: 1, unanchored: [], stale: [] } }).dims.find(d => d.name === 'roadmap wiring');
   check('roadmap wiring: 대기 필드 없는 입력(구버전)도 그대로', !!rwOld && !/대기/.test(rwOld.value + rwOld.note));
 }
+// --- [PRO-36] ⑤ context budget 차원 — 경고 초과·이동 가능분 = WARN, 목표만 넘음 = INFO ---
+{
+  const hb4 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
+  const B = (o = {}) => ({ total: 2600, totalCap: 4000, totalWarn: 5300, over: 0, info: 0, rows: [{ name: 'handoff', tokens: 1479, budget: 1500, warn: 2500, status: 'OK' }], movable: { items: [], total: 0 }, ...o });
+  const dim = b => computeHealth({ ...hb4, budget: b }).dims.find(d => d.name === 'context budget');
+  check('budget: 목표 내 · 이동 가능분 0 → OK', dim(B()).status === 'OK');
+  check('budget: 목표만 넘음 → INFO', dim(B({ info: 1, rows: [{ name: 'handoff', tokens: 1800, budget: 1500, warn: 2500, status: 'INFO' }] })).status === 'INFO');
+  check('budget: 경고 초과 → WARN(경고선 표기)', (() => { const d = dim(B({ over: 1, rows: [{ name: 'handoff', tokens: 2600, budget: 1500, warn: 2500, status: 'OVER' }] })); return d.status === 'WARN' && /handoff:2600>2500/.test(d.note); })());
+  check('budget: 이동 가능분이 남았으면 WARN', (() => { const d = dim(B({ movable: { items: [{ kind: 'handoff', id: 'x', tokens: 40 }], total: 40 } })); return d.status === 'WARN' && /이동 가능분 40/.test(d.value); })());
+  check('budget: 이동 가능분 미수집(구버전 계측)도 동작', dim({ total: 1, totalCap: 4000, over: 0, rows: [] }).status === 'OK');
+}
 // --- [PRO-32] ④ reservations 차원 — 예약을 활성에서 뺀 만큼 따로 보인다. 영원히 INFO ---
 {
   const hb3 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };

@@ -22,6 +22,7 @@ const { load: loadAdapter, mapStatus, fieldAliases, missingSections: sectionsMis
 const { prefixUpstreamRefs } = require('./ref-linter');
 const receipts = require('./receipts');
 const { labelMap, renderId } = require('./label');
+const { estimateTokens, bandsOf } = require('./context-budget');
 
 const SPRINT_DIR = '.union-stack/sprint';
 const NEXT = '.union-stack/sprint/next.md';
@@ -141,6 +142,7 @@ function parseWo(relFile, txt, cfg = null) {
     // 예약([PRO-37]) — 착수 조건·재검토일(작업대 예약 절)과 빈 필수 절(예약 검사). 값은 끝 주석을 뗀 한 줄.
     startWhen: prose(field(fm, 'start_when')), reviewBy: prose(field(fm, 'review_by')),
     emptySections: emptySections(cfg, txt),
+    tokens: estimateTokens(txt),
     malformed: false,
   };
 }
@@ -150,7 +152,7 @@ function parseWo(relFile, txt, cfg = null) {
  * parent 는 도메인까지 맞아야 실존이다 — ID 만 대조하면 다른 도메인의 우연한 동일 계보
  * (예: FLOW-01a)가 죽은 부모(PLAN-01a)를 가려 준다.
  */
-function checkIssuance(wo, index = []) {
+function checkIssuance(wo, index = [], cfg = null) {
   if (!wo) return [];
   if (wo.malformed) {
     return [{ code: 'no-frontmatter', outcome: 'CLARIFY', msg: 'WO 문서에 frontmatter 가 없다 — 발행 계약(status·parent·evidence)을 읽을 수 없다.' }];
@@ -176,6 +178,12 @@ function checkIssuance(wo, index = []) {
     if (pid && arithmetic && !isDescendant(pid, wo.id)) {
       issues.push({ code: 'lineage-break', outcome: 'CLARIFY', msg: `parent(${wo.parent})와 이 WO(${wo.id})의 계보가 산술로 이어지지 않는다 — 플릿 파티션([PRO-05])이 오분할된다. 독립 채번 구간이면 adapter.json lineage.arithmeticFrom 으로 선언하라([PRO-27] ③).` });
     }
+  }
+  // 크기 구간([PRO-36] ③ — 목표 1500 · 경고 2000, adapter budgets.wo·woWarn 으로 덮는다). 경고를 넘은 것만 묻는다:
+  // WO 가 크면 문서를 줄일 게 아니라 작업을 나눈다. 목표~경고 사이는 묻지 않는다(범위 비례).
+  const band = bandsOf((cfg && cfg.budgets) || {}).wo;
+  if (Number.isFinite(wo.tokens) && wo.tokens > band.warn) {
+    issues.push({ code: 'wo-oversize', outcome: 'CLARIFY', msg: `WO 문서가 ${wo.tokens} tok — 경고선 ${band.warn}(목표 ${band.target})을 넘었다. 문서를 줄이지 말고 WO 를 나눠라([PRO-36] ③).` });
   }
   return issues;
 }
@@ -304,11 +312,12 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   if (argv.includes('--table')) {
     // 발행 점검([PRO-19] ①) — 활성(및 frontmatter 불능) WO 전수. 표면화만, 뷰 생성을 막지 않는다.
     const index = buildIndex(root);
+    const cfgTable = loadAdapter(root);
     const labels = labelMap(index);
     for (const w of wos) w.label = labels.get(`WO-${w.id}`) || null;
     const issuance = wos
       .filter(w => w.malformed || ACTIVE.has(w.status) || isWaiting(w.status))
-      .flatMap(w => checkIssuance(w, index).map(i => ({ id: w.id, ...i })));
+      .flatMap(w => checkIssuance(w, index, cfgTable).map(i => ({ id: w.id, ...i })));
     // 예약 검사([PRO-32] ③ · [PRO-37] ③) — Reserved 에 조건이 없거나, 예약과 착수가 어긋난 것을 같은 자리에서 묻는다(질문만).
     // WO 의 본문 질문(빈 절 · 이미 있는 증거·흔적)은 여기서만 난다 — 색인은 본문을 싣지 않는다.
     const { reservations, reservationQuestions } = require('./query');

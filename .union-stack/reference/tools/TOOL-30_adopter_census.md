@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-30] adopter-census
 
 ## 용도
+형제 레포(어답터)를 읽기 전용으로 재서 익명 집계 행을 남긴다([PRO-24]).
+
 이 머신의 형제 레포(어답터)를 **읽기 전용**으로 재서 `eval/CENSUS.md` 에 익명 행을 남긴다([PRO-24] ② 회수층). 상류 도구(health·work-close·
 frontmatter-backfill·zfs-linter·upward-fetch)를 `root` 인자로 돌린다 — 어답터 스크립트는 **실행하지 않고** 존재만 세며, 코드·문서 본문은 읽지 않고,
 어답터에 파일을 쓰지 않는다. 사람 왕복 0 · 어답터 변경 0 — 갱신 도구가 없는 어답터도 즉시 관측된다.

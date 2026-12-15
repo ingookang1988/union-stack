@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-09] transcript-stats
 
 ## 용도
+로컬 전사에서 도구 호출 빈도와 의례 자발 수행률(E3 지표)을 잰다.
+
 로컬 Claude Code 트랜스크립트(*.jsonl)에서 도구 호출 빈도와 **의례 자발 수행률**(첫 편집 전 upward-fetch/blast-radius 수행 비율 — E3 지표)을 측정한다.
 
 ## 언제 쓰나

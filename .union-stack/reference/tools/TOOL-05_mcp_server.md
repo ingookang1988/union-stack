@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-05] 런타임 질의 MCP 서버
 
 ## 용도
+plane 조회 5종(상향 조회·영향 범위·기록 위치·네이밍 린트·문서 목록)을 런타임 도구로 노출한다.
+
 plane 조회 5종(upward_fetch·blast_radius·where_to_record·zfs_lint·list_docs)을 에이전트 런타임 도구로 노출한다(zero-dep stdio JSON-RPC).
 
 ## 언제 쓰나

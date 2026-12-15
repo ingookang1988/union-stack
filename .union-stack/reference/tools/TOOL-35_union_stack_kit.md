@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-35] union-stack-kit
 
 ## 용도
+손으로 이식한 어답터에 갱신 통로를 여는 의존 0 단일 파일.
+
 `template-update` 도 정합 앵커도 없는 어답터(손으로 이식한 레포)에 **갱신 통로**를 연다([PRO-24] ①(a) · §9 ①). 의존 0 단일 파일을 한 줄로 받아 실행하면
 ① 상류 매니페스트를 읽어 template-update 의 require 폐포 8 파일 중 **없는 것만** 가져오고 ② 앵커(`.union-stack/template-sync.json`)를 `clone@<버전>(추정)`
 으로 심는다 — 로컬이 상류(추정 클론 지점 태그 또는 main)와 **바이트 동일한 파일만** 정합으로 기록하되 **일치한 쪽의 sha**(태그와 같으면 태그 sha — main sha 를 적으면 3-way 가 localForked 로 오판, 어답터 실측)를 적고 나머지는 unknown 으로 남겨 `template-update --apply`

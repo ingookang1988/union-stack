@@ -43,5 +43,18 @@ const cards = gather();
 if (require('./adapter').isTemplateRepo()) check('실레포 카드 파싱(전부 필수 필드 보유)', cards.length >= 1 && cards.every(x => x.id && x.impl));
 else check('어답터: 카드 파싱은 배열로 끝난다', Array.isArray(cards));
 
+// --- [PRO-36] ④ 줄 길이 상한 — 넘는 줄을 낸다. 자르지 않는다(카드의 요약을 고쳐 쓰게 한다) ---
+{
+  const { overlong, LINE_MAX } = require('./tools-index');
+  const short = { id: 'TOOL-01', title: 't', impl: 'scripts/a.js', purpose: '짧다' };
+  const long = { id: 'TOOL-02', title: 't', impl: 'scripts/b.js', purpose: '가'.repeat(200) };
+  const ol = overlong([long, short]);
+  check('상한은 160자', LINE_MAX === 160);
+  check('넘은 줄만 · 길이와 넘은 글자', ol.length === 1 && ol[0].id === 'TOOL-02' && ol[0].length > 160 && ol[0].excess.length === ol[0].length - 160);
+  check('색인 본문은 자르지 않는다', buildIndex([long]).length === ol[0].length);
+  check('상한 인자', overlong([short], 5).length === 1 && overlong([short, long], 10000).length === 0);
+  if (require('./adapter').isTemplateRepo()) check('상류: 색인에 상한을 넘는 줄이 없다', overlong(cards).length === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

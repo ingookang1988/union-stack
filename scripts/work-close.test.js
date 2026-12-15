@@ -216,5 +216,15 @@ check('rawStatus 는 원문 보존', parseWo('.union-stack/sprint/WO-60_x.md', [
   check('예약 절은 마커 블록에 그대로 주입된다', inject(NX, t).includes('### 예약') && inject(NX, t).includes('worktable:end'));
 }
 
+// --- [PRO-36] ③ WO 크기 구간 — 경고선(2000)을 넘은 것만 묻는다. 목표(1500)~경고 사이는 묻지 않는다 ---
+{
+  const idx = [{ domain: 'PLAN', id: '01a', file: 'x' }];
+  const codes = (tokens, cfg) => checkIssuance({ ...FULL_WO, tokens }, idx, cfg).map(i => i.code);
+  check('목표 아래 · 목표~경고: 질문 없음', codes(900).length === 0 && codes(1800).length === 0);
+  check('경고 초과: wo-oversize', codes(2100).join() === 'wo-oversize');
+  check('어답터 budgets.wo·woWarn 으로 덮는다', codes(2100, { budgets: { wo: 2000, woWarn: 3000 } }).length === 0 && codes(1600, { budgets: { wo: 1000 } }).join() === 'wo-oversize');
+  check('레코드에 토큰 수', typeof FULL_WO.tokens === 'number' && FULL_WO.tokens > 0);
+}
+
 console.log(`work-close.test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-29] frontmatter-backfill
 
 ## 용도
+status 없는 WO·PRO 와 추정값·출처를 나열한다.
+
 `status:` frontmatter 가 없는 WO·PRO 문서를 나열하고 추정값(본문 표식 → 종결 디렉터리 → 비움)과 출처를 병기한다([PRO-27] ②).
 상류 도구는 frontmatter `status:` 를 읽으므로 이 문서들은 "없는 것"으로 계수된다 — 조용한 0(어답터 실측: WO 99/179 · PRO 17/17).
 값은 **로컬 어휘 그대로**(`Done` 을 `Closed` 로 바꾸지 않는다) — 읽기 시 `adapter.json statusMap` 이 매핑한다.
