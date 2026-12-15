@@ -308,6 +308,21 @@ function readTraces(root, paths) {
   return out;
 }
 
+/** PLAN 완료 기록 후보 한 줄([PRO-38] ④) — 이 WO 의 PLAN 이 "자식 전부 종결 · 기록 없음"이면 알린다. 고장은 조용히 넘긴다(종료 점검은 실패가 아니다). */
+function planCandidateLine(root, wo) {
+  try {
+    const pc = require('./plan-close');
+    const index = buildIndex(root);
+    const me = index.find(d => d.domain === 'WO' && d.id === wo.id);
+    const pid = me ? pc.nearestPlan(me, index) : null;
+    if (!pid) return null;
+    const p = pc.gather(root, pid).plans[0];
+    if (!p || p.state !== 'candidate') return null;
+    console.log(`  · ${p.plan} 의 자식이 전부 종결 — 완료 기록 후보(node scripts/plan-close.js --draft ${p.plan} · [PRO-38]).`);
+    return p.plan;
+  } catch { return null; }
+}
+
 /**
  * 실행 일지 끝 행([PRO-35] ④) — 닫힘 조건을 통과한 WO 의 소요 시간을 일지에 붙인다(WO 당 1회 · 멱등 · `--no-journal` 로 끈다).
  * 묶음을 한 번도 안 돌린 평면에서도 표본이 쌓여야 첫 묶음의 예상 시간이 근거를 갖는다. 일지를 못 써도 종료 점검은 실패가 아니다.
@@ -409,6 +424,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   if (!issues.length) {
     console.log(`  ✓ 닫힘 조건 충족 — 흔적 ${wo.closed_by.length}곳 · 증거 명시됨.`);
     journalEnd(root, wo, argv);
+    planCandidateLine(root, wo);
     console.log('  → 세션 종료 시 이 문서를 .union-stack/sprint/archived/ 로 옮기고 `--table --write` 로 뷰를 갱신하라([PRO-15]).');
     return OUTCOME.PASS;
   }

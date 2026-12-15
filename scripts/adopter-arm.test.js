@@ -63,6 +63,13 @@ check('"Command failed" 래퍼 문구에 속지 않는다', !crashed({ code: 1, 
 // --- [PRO-27] 어답터 팔 형상 2 추가 — 독립 채번 레거시 · 전역 일련번호 WO(하류 실측, SURVEY-02) ---
 const { legacyShape, serialShape, SHAPES } = require('./adopter-arm');
 check('형상 목록에 legacy·serial', SHAPES.includes('legacy') && SHAPES.includes('serial'));
+// [PRO-35] · [PRO-38] 실행 묶음 · PLAN 완료 기록 형상
+{
+  const { bundleShape } = require('./adopter-arm');
+  const bs = bundleShape();
+  check('형상 목록에 bundle', SHAPES.includes('bundle'));
+  check('bundle: 열린 WO 2건 + 자식이 전부 종결된 PLAN', bs.truth.included.length === 2 && Object.keys(bs.files).some(k => /archived\/WO-42a-1_/.test(k)) && Object.values(bs.files).every(t => /example|예시/.test(t)));
+}
 const lg = legacyShape();
 const lgKeys = Object.keys(lg.files);
 check('legacy: 같은 번호·다른 도메인(PLAN-36 · PRO-36)', lgKeys.some(k => /PLAN-36_/.test(k)) && lgKeys.some(k => /PRO-36_/.test(k)));

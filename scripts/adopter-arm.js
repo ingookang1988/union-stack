@@ -577,8 +577,55 @@ function kitArm(ws) {
   return bars;
 }
 
-const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit', 'firstship'];
-const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm, firstship: firstshipArm };
+/** 실행 묶음 · PLAN 완료 기록 형상(순수) — [PRO-35] · [PRO-38]. 열린 WO 2건의 PLAN 하나 + 자식이 전부 종결된 PLAN 하나. */
+function bundleShape() {
+  const files = {};
+  const wo = (id, status, parent, title) => ['---', `id: WO-${id}`, `title: ${title}(example)`, `status: ${status}`, `parent: ${parent}`, 'evidence: "none — 형상 픽스처"', 'closed_by: []', '---', '',
+    `# [WO-${id}] ${title}`, '## 목표', '- 형상 픽스처의 작업(example).', '## 수용 기준', '- 검사가 통과한다(example).', '## 증거', '- 닫을 때 적는다(example).', ''].join('\n');
+  files['.union-stack/plan/PLAN-41_bundle_open.md'] = ['<!-- [Wiki] 묶음 형상의 열린 기획(example). -->', '---', 'id: PLAN-41', 'status: Active', '---', '', '# [PLAN-41] 열린 기획', '## 목표', '- 형상 픽스처(example).', ''].join('\n');
+  files['.union-stack/sprint/WO-41a-1_bundle_first.md'] = wo('41a-1', 'Draft', 'PLAN-41', '첫 작업');
+  files['.union-stack/sprint/WO-41a-2_bundle_second.md'] = wo('41a-2', 'Draft', 'PLAN-41', '둘째 작업');
+  files['.union-stack/plan/PLAN-42_bundle_done.md'] = ['<!-- [Wiki] 묶음 형상의 끝난 기획(example). -->', '---', 'id: PLAN-42', 'status: Active', '---', '', '# [PLAN-42] 끝난 기획', '## 목표', '- 약속 항목 하나(example).', ''].join('\n');
+  files['.union-stack/sprint/archived/WO-42a-1_bundle_closed.md'] = wo('42a-1', 'Closed', 'PLAN-42', '끝난 작업');
+  return { files, truth: { scope: 'PLAN-41', included: ['WO-41a-1', 'WO-41a-2'], donePlan: 'PLAN-42', doneWo: 'WO-42a-1' } };
+}
+
+function bundleArm(ws) {
+  const { files, truth } = bundleShape();
+  writeShape(ws, files);
+  const bars = [];
+  const parse = r => { try { return JSON.parse(r.stdout); } catch { return null; } };
+  const snap = () => JSON.stringify(require('./fs_walk').collectFiles(ws, '.union-stack').map(r => [r, fs.statSync(path.join(ws, r)).size]));
+  const before = snap();
+  const cand = run(ws, ['scripts/run-bundle.js', '--scope', truth.scope, '--json']);
+  const cj = parse(cand);
+  bars.push({ name: '묶음 후보: 포함 2건 · 표본 0건이면 예상 시간에 숫자 없음 · 크래시 0', ok: !crashed(cand) && !!cj && JSON.stringify(cj.included.map(x => x.wo)) === JSON.stringify(truth.included) && cj.eta.ok === false,
+    detail: `exit ${cand.code}` });
+  const dc = run(ws, ['scripts/direction-check.js', '--scope', truth.scope]);
+  bars.push({ name: '방향 확인: PASS 또는 CLARIFY(차단 없음) · 크래시 0', ok: !crashed(dc) && [0, 3].includes(dc.code), detail: `exit ${dc.code}` });
+  const pc = run(ws, ['scripts/plan-close.js', '--json']);
+  const pj = parse(pc);
+  bars.push({ name: 'PLAN 종료 점검: 자식 전부 종결 · 기록 없음 → 후보(CLARIFY)', ok: !crashed(pc) && pc.code === 3 && !!pj && pj.candidates.includes(truth.donePlan) && !pj.candidates.includes(truth.scope), detail: `exit ${pc.code}` });
+  bars.push({ name: '후보 계산 · 방향 확인 · 종료 점검은 읽기 전용(사본 변경 0)', ok: snap() === before, detail: '' });
+  const wf = run(ws, ['scripts/scaffold.js', 'WF', '--scope', truth.scope, '--title', 'Arm bundle', '--write']);
+  const wfFile = fs.readdirSync(path.join(ws, '.union-stack/sprint')).find(f => /^WF-00[a-z]_arm_bundle\.md$/.test(f));
+  bars.push({ name: 'scaffold WF: 묶음 뼈대 생성(Draft) · 네이밍 통과', ok: wf.code === 0 && !crashed(wf) && !!wfFile && /^status: Draft$/m.test(fs.readFileSync(path.join(ws, '.union-stack/sprint', wfFile), 'utf8')), detail: `exit ${wf.code} · ${wfFile || '파일 없음'}` });
+  const tw = run(ws, ['scripts/work-close.js', '--table', '--write']);
+  let view = ''; try { view = fs.readFileSync(path.join(ws, '.union-stack/sprint/next.md'), 'utf8'); } catch { /* 없음 */ }
+  bars.push({ name: '작업대 뷰에 묶음 절 · 크래시 0', ok: !crashed(tw) && view.includes('### 묶음') && !!wfFile && view.includes(`[${wfFile.split('_')[0]}]`), detail: `exit ${tw.code}` });
+  const js = run(ws, ['scripts/run-journal.js', '--start', truth.included[0]]);
+  let jtxt = ''; try { jtxt = fs.readFileSync(path.join(ws, '.union-stack/verification/raw/run-journal.md'), 'utf8'); } catch { /* 없음 */ }
+  bars.push({ name: '실행 일지: 도구가 시작 행을 적는다(수기 경로 0)', ok: js.code === 0 && !crashed(js) && new RegExp(`ev=start wo=${truth.included[0]}`).test(jtxt), detail: `exit ${js.code}` });
+  const ev = run(ws, ['scripts/scaffold.js', 'EVD', '--parent', truth.donePlan, '--write']);
+  const uf = run(ws, ['scripts/upward-fetch.js', truth.doneWo]);
+  bars.push({ name: 'scaffold EVD: PLAN 과 같은 ID 의 완료 기록 · Upward Fetching 이 함께 싣는다', ok: ev.code === 0 && !crashed(ev) && !crashed(uf) && uf.stdout.includes(`[EVD-${truth.donePlan.replace('PLAN-', '')}]`), detail: `scaffold ${ev.code} · fetch ${uf.code}` });
+  const h = run(ROOT, ['scripts/health.js', '--root', ws]);
+  bars.push({ name: 'health --root <사본>: run bundles · plan close 차원 · 크래시 0', ok: !crashed(h) && /run bundles/.test(h.stdout) && /plan close/.test(h.stdout), detail: `exit ${h.code}` });
+  return bars;
+}
+
+const SHAPES = ['env', 'data', 'legacy', 'serial', 'vocab', 'nonjs', 'kit', 'firstship', 'bundle'];
+const ARMS = { env: envArm, data: dataArm, legacy: legacyArm, serial: serialArm, vocab: vocabArm, nonjs: nonjsArm, kit: kitArm, firstship: firstshipArm, bundle: bundleArm };
 
 function main(argv = process.argv.slice(2)) {
   const si = argv.indexOf('--shape');
@@ -621,6 +668,6 @@ function main(argv = process.argv.slice(2)) {
   return failed ? 1 : 0;
 }
 
-module.exports = { dataShape, legacyShape, serialShape, vocabShape, nonjsShape, kitShape, SHAPES, rawMarkers, noJsReachable, crashed, ZONES, ROWS_PER_ZONE, HISTORY_ENTRIES };
+module.exports = { dataShape, legacyShape, serialShape, bundleShape, vocabShape, nonjsShape, kitShape, SHAPES, rawMarkers, noJsReachable, crashed, ZONES, ROWS_PER_ZONE, HISTORY_ENTRIES };
 
 if (require.main === module) process.exit(main());

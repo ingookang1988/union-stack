@@ -110,6 +110,11 @@ try {
   const wp = plan(tmp, { domain: 'WF', scope: ['PLAN-02'], title: 'Pilot run' });
   check('WF: 첫 묶음은 WF-00a · Draft · 범위와 포함 WO 가 채워진다', [wp.ok, wp.id, wp.file, /^status: Draft$/m.test(wp.body), /^scope: \[PLAN-02\]$/m.test(wp.body), /^wos: \[WO-02a-1\]$/m.test(wp.body)], [true, '00a', '.union-stack/sprint/WF-00a_pilot_run.md', true, true, true]);
   check('WF: 예산은 범위 비례(목표 ≥ 1500)', wp.target >= 1500 && wp.tokens <= wp.target, true);
+  // [PRO-38] ① 완료 기록 뼈대(EVD) — 채번하지 않는다: 짝 PLAN 과 같은 계보 ID. 열린 자식이 있으면 이르다고 알린다(막지 않는다).
+  check('EVD: --parent PLAN 없으면 거부 · 직접 자식 WO 없는 PLAN 도 거부', [plan(tmp, { domain: 'EVD', parent: 'WO-01a-1' }).ok, plan(tmp, { domain: 'EVD', parent: 'PLAN-77' }).ok], [false, false]);
+  const ep = plan(tmp, { domain: 'EVD', parent: 'PLAN-02' });
+  check('EVD: PLAN 과 같은 ID · derived 아래 · Draft · 생성 값', [ep.ok, ep.id, ep.file, /^id: EVD-02$/m.test(ep.body), /^parent: PLAN-02$/m.test(ep.body), /^closed_wos: 0\b/m.test(ep.body), ep.early], [true, '02', '.union-stack/verification/derived/EVD-02_refunds_result.md', true, true, true, ['WO-02a-1']]);
+  check('EVD: CLI --write → PASS · 네이밍 통과 · 두 번째는 거부(덮어쓰지 않는다)', [silent(() => run(['EVD', '--parent', 'PLAN-02', '--write'], tmp)), lint(tmp).filter(v => v.file && v.file.includes('EVD-02')).length, plan(tmp, { domain: 'EVD', parent: 'PLAN-02' }).ok], [0, 0, false]);
   check('WF: CLI --write → PASS · 네이밍 통과 · 다음은 WF-00b', [silent(() => run(['WF', '--scope', 'PLAN-02', '--title', 'Pilot run', '--write'], tmp)), lint(tmp).filter(v => v.file && v.file.includes('WF-00a')).length, plan(tmp, { domain: 'WF', scope: ['PLAN-02'], title: 'Next' }).id], [0, 0, '00b']);
   check('--json 은 계획을 기계 판독으로', (() => { let out = ''; const c = console.log; console.log = s => { out += s; }; try { run(['WO', '--parent', 'PLAN-01a', '--title', 'J', '--json'], tmp); } finally { console.log = c; } return JSON.parse(out).id; })(), '01a-3');
   const cli = spawnSync(process.execPath, [path.resolve(__dirname, 'scaffold.js'), '--contract'], { encoding: 'utf8' });

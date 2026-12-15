@@ -48,7 +48,7 @@ if (require('./adapter').isTemplateRepo()) check('gather 커밋 평면 게이트
 else check('어답터: gather 가 전 절을 산출(판정은 어답터 몫)', g.dims.every(d => d.name && d.status));
 // 상류 자신은 adopter census 차원이 하나 더 있다([WO-29a-6]) — 어답터 팔 사본(템플릿 아님)에서는 22.
 check('gather dims 23 + 상류 전용 1 (관측 14절 포함 — test infra [PRO-21] · receipts [PRO-22] · retro due [PRO-25] · upstream [PRO-29] · adopter census [PRO-29] ② · decision sweep [PRO-31] ⑥ · reservations [PRO-32] ④ · direction [PRO-35] ⓪. run bundles 는 묶음·회차가 생길 때만)',
-  g.dims.length === 23 + (g.dims.some(d => d.name === 'run bundles') ? 1 : 0) + (require('./adapter').isTemplateRepo() ? 1 : 0));
+  g.dims.length === 23 + (g.dims.some(d => d.name === 'run bundles') ? 1 : 0) + (g.dims.some(d => d.name === 'plan close') ? 1 : 0) + (require('./adapter').isTemplateRepo() ? 1 : 0));
 // 로드맵 배선 관측([PRO-19] ②) — 판정 없는 INFO. roadmap 은 Schema 라 표면화가 수단의 전부다.
 const rDim = g.dims.find(d => d.name === 'roadmap wiring');
 check('roadmap wiring 절은 INFO', rDim && rDim.status === 'INFO');
@@ -183,6 +183,9 @@ check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /
   check('direction: INFO + 사유', !!dd && dd.status === 'INFO' && /identity-example/.test(dd.value));
   check('run bundles: INFO + 열린 묶음', !!bd && bd.status === 'INFO' && /WF-00a/.test(bd.value));
   check('direction·run bundles: 실패·경고 수를 바꾸지 않는다', withDir.fails === base5.fails && withDir.warns === base5.warns);
+  const pcd = computeHealth({ ...hb5, planCloseInfo: { value: '완료 기록 후보 1 · 작성 중 0 · 기록됨 0 (점검 대상 PLAN 2)', note: '후보: PLAN-01a' } });
+  const pd = pcd.dims.find(d => d.name === 'plan close');
+  check('plan close: INFO + 후보 · 실패·경고 불변 · 미수집이면 없음', !!pd && pd.status === 'INFO' && /PLAN-01a/.test(pd.note) && pcd.warns === base5.warns && base5.dims.every(d => d.name !== 'plan close'));
   check('direction·run bundles: 미수집이면 차원 없음', base5.dims.every(d => d.name !== 'direction' && d.name !== 'run bundles'));
 }
 // --- [PRO-36] ⑤ context budget 차원 — 경고 초과·이동 가능분 = WARN, 목표만 넘음 = INFO ---

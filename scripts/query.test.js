@@ -19,6 +19,13 @@ const index = [
 ];
 
 // --- upwardFetch ---
+// [PRO-38] ① 같은 계보의 완료 기록(EVD)이 함께 실린다 — PLAN 이 색인에서 사라진 뒤에도.
+{
+  const ix = [{ domain: 'PLAN', id: '01a', file: 'p' }, { domain: 'EVD', id: '01a', file: 'verification/derived/EVD-01a_x.md', status: 'Closed' }, { domain: 'EVD', id: '02', file: 'e2' }, { domain: 'WO', id: '01a-3', file: 'w' }];
+  check('upwardFetch: 같은 계보 EVD 를 records 로', upwardFetch('01a-3', ix, 'WO').records.map(d => `${d.domain}-${d.id}:${d.status}`).join(), 'EVD-01a:Closed');
+  check('upwardFetch: PLAN 이 지워져도 EVD 는 실린다', upwardFetch('01a-3', ix.filter(d => d.domain !== 'PLAN'), 'WO').records.length, 1);
+  check('upwardFetch: 다른 계보의 EVD 는 안 실린다', upwardFetch('01a-3', ix, 'WO').records.some(d => d.id === '02'), false);
+}
 const uf = upwardFetch('01a1', index);
 check('uf chain', uf.chain, ['01a1', '01a', '01']);
 check('uf context domains', uf.context.map(c => c.domain), ['CON', 'FLOW', 'MTG', 'PLAN']);

@@ -30,8 +30,8 @@ const CONTRACT = {
 };
 
 const MAX_TOKENS = 400;
-const SUPPORTED = new Set(['WO', 'WF']);
-const DIR = { WO: '.union-stack/sprint', WF: '.union-stack/sprint' };
+const SUPPORTED = new Set(['WO', 'WF', 'EVD']);
+const DIR = { WO: '.union-stack/sprint', WF: '.union-stack/sprint', EVD: '.union-stack/verification/derived' };
 const META_LETTERS = 'abcdefghijkmnpqrstuvwxyz';   // 메타 계보 00 의 글자 열(l·o 제외)
 const LINEAGE_RE = /^[a-km-np-z]$/; // ZFS ID 문법의 글자(l·o 제외 — 1·0 과 혼동)
 
@@ -149,8 +149,32 @@ function planBundle(root, { title, slug, scope = [], id: forcedId, write = false
     parent: scope.join(','), written: false, write, questions: c.questions, direction: c.direction };
 }
 
+/**
+ * PLAN 완료 기록 계획([PRO-38] ① — EVD). ID 는 채번하지 않는다: 짝이 되는 PLAN 과 **같은 계보 ID** 다(PLAN-01a ↔ EVD-01a).
+ * 생성 값(하위 작업 표 · closed_wos · 시간)은 색인과 실행 일지에서 채우고, 결과와 판정 칸은 비운다.
+ */
+function planRecord(root, { parent, title, slug, write = false }) {
+  const m = String(parent || '').replace(/^\[|\]$/g, '').match(/^PLAN-(.+)$/);
+  if (!m) return { ok: false, issues: ['--parent PLAN-<id> 가 필요하다 — 완료 기록은 PLAN 과 짝을 이룬다([PRO-38])'], domain: 'EVD' };
+  const pc = require('./plan-close'); // 늦은 require
+  const p = pc.gather(root, m[1]).plans[0];
+  if (!p) return { ok: false, issues: [`PLAN-${m[1]} 을 찾지 못했거나 직접 자식 WO 가 없다 — 짝의 단위는 WO 를 직접 자식으로 가진 PLAN 이다`], domain: 'EVD', id: m[1] };
+  if (p.record) return { ok: false, issues: [`EVD-${p.id} 가 이미 있다(${p.record.file}) — 덮어쓰지 않는다`], domain: 'EVD', id: p.id };
+  const planDoc = buildIndex(root).find(d => d.domain === 'PLAN' && d.id === p.id);
+  const sl = slugOf(slug, title) || (planDoc && planDoc.slug ? `${planDoc.slug}_result` : null);
+  if (!sl) return { ok: false, issues: ['slug 를 만들 수 없다 — `--slug <ascii_snake>` 를 주라'], domain: 'EVD', id: p.id };
+  const file = `${DIR.EVD}/EVD-${p.id}_${sl}.md`;
+  if (!isValidName(path.basename(file))) return { ok: false, issues: [`파일명이 ZFS 문법에 맞지 않는다: ${path.basename(file)}`], domain: 'EVD', id: p.id };
+  if (fs.existsSync(path.join(root, file))) return { ok: false, issues: [`${file} 이 이미 있다 — 덮어쓰지 않는다`], domain: 'EVD', id: p.id, file };
+  let planText = ''; try { planText = fs.readFileSync(path.join(root, p.file), 'utf8'); } catch { /* 지워진 PLAN */ }
+  const journal = require('./run-journal');
+  const body = pc.renderRecord({ p, planText, rows: journal.parseRows(journal.read(root)), title: title || null, adopter: !isTemplateRepo(root) });
+  return { ok: true, issues: [], domain: 'EVD', id: p.id, basis: 'paired', file, body, tokens: estimateTokens(body), parent: p.plan, written: false, write, early: [...p.open, ...p.reserved] };
+}
+
 /** 계획(루트 읽기만): {ok, issues[], domain, id, basis, file, body, tokens, parent}. */
 function plan(root, { domain, parent, title, slug, lineage = 'a', id: forcedId, write = false, reserved = false, startWhen = null, reviewBy = null }) {
+  if (domain === 'EVD') return planRecord(root, { parent, title, slug, write });
   if (domain === 'WF') return planBundle(root, { title, slug, scope: arguments[1].scope || [], id: forcedId, write });
   const issues = [];
   // 조건 없는 예약은 방치와 구별되지 않는다([PRO-32] · [PRO-37] ⑤) — 만들고 나서 묻지 않고, 만들기 전에 거부한다.
@@ -216,6 +240,14 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     p.issues.forEach(m => console.error(`  ? ${m}`));
     console.error('');
     return OUTCOME.CLARIFY;
+  }
+  if (p.domain === 'EVD') {
+    console.log(`# scaffold EVD-${p.id} (완료 기록 — ${p.parent} 와 같은 계보 ID)`);
+    console.log(`  파일: ${p.file}  ·  ${p.tokens} tok`);
+    if (p.early.length) console.log(`  ⚠ 아직 종결되지 않은 자식: ${p.early.join(' ')} — 기록이 이르다(범위에서 뺀 것이면 "계획과 달라진 것"에 적는다).`);
+    if (p.written) console.log('  생성됨(Draft). 다음: 약속 대비 결과의 판정·근거 작성 → 사람의 판정(result) → 기록 Closed · PLAN 상태 전이는 사람의 승인.');
+    else { console.log('  dry-run — 아래 본문을 확인하고 `--write` 로 만든다.\n'); console.log(p.body); }
+    return OUTCOME.PASS;
   }
   if (p.domain === 'WF') {
     console.log(`# scaffold WF-${p.id} (묶음 — 메타 계보 00) ← scope ${p.parent}`);

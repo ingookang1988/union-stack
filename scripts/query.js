@@ -51,7 +51,13 @@ function upwardFetch(id, index, domain = null) {
   const lessons = index
     .filter(d => d.domain === 'LSN' && ids.has(d.id))
     .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, ...supersededFields(d) }));
-  return { id, chain, declared: declared.map(keyOf), context, lessons };
+  // 완료 기록([PRO-38] ①) — 같은 계보의 EVD(약속 대비 결과). PLAN 이 GC 로 지워진 뒤에도 기록은 실린다(색인에 남는 한).
+  // 맥락에 이미 실린 것(선언 부모)은 다시 싣지 않는다.
+  const records = index
+    .filter(d => d.domain === 'EVD' && ids.has(d.id) && !declaredKeys.has(keyOf(d)))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map(d => ({ domain: d.domain, id: d.id, file: d.file, tier: d.tier || null, status: d.status || null }));
+  return { id, chain, declared: declared.map(keyOf), context, lessons, records };
 }
 
 // 무력화 문서는 맥락에서 **빼지 않는다**([PRO-31] ④) — 왜 버렸는지가 가장 필요한 순간에 안 보이게 되기 때문이다.

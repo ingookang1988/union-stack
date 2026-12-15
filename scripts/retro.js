@@ -208,7 +208,7 @@ function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
     '| 1 | 보관: sprint/ 의 Closed WO → archived/, `work-close --table --write` | | |',
     '| 2 | **PO 판정 묶음**: Verifying WO 를 사람이 Closed / Active 로(근거 1줄) | | |',
     '| 3 | 상위 축 흔적: closed_by 가 가리킨 축에 실제 행(별칭 맵 적용) | | |',
-    '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행) | | |',
+    '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행). 완료 기록(EVD)이 있는 PLAN 을 먼저 다루고, 없는 후보는 `plan-close` 가 목록으로 낸다([PRO-38]) | | |',
     '| 5 | 교훈 후보: 같은 꼴 실패 2~3회 → LSN 후보 목록(승격은 사람) | | |',
     '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 · 등재됐으나 소급 검토가 없는 결정 → `decision-sweep`([PRO-31]) | | |',
     '| 7 | 예약 재검토([PRO-32] · [PRO-37] — PLAN · WO · 묶음): 재검토일 지난 예약 · 조건 없는 예약 · 조건이 사라진 예약 → 유지(재검토일 갱신) / 착수 / 무력화 — 판정은 사람 | | |',

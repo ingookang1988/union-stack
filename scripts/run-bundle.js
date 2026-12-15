@@ -263,6 +263,11 @@ function renderReview(bundle, rr) {
     '| 항목 | WO | 상태 | 실행 결과 | 증거 | 흔적 | 소요 | 주차 질문·비고 | 권고(리뷰어) | 사람 판정 |', '|---|---|---|---|---|---|---|---|---|---|', ...rows, ''].join('\n');
 }
 
+/** 묶음 범위 안의 완료 기록 후보 PLAN(읽기) — plan-close 의 얇은 래퍼. 고장은 빈 목록. */
+function finishedPlans(root, bundle) {
+  try { const c = new Set(require('./plan-close').gather(root).candidates); return bundle.scope.filter(k => c.has(k)); } catch { return []; }
+}
+
 /** 다음 회차 글자(순수) — 회고 기록과 **같은 글자 열**을 쓴다([PRO-35] §8-4). existing: 이미 쓰인 글자들. */
 function nextLetter(existing) {
   const idx = existing.map(l => LETTERS.indexOf(l)).filter(i => i >= 0);
@@ -270,7 +275,7 @@ function nextLetter(existing) {
 }
 
 /** 회차 기록 초안(순수) — frontmatter 스냅샷 + 판정 표 + 후보 자리. 사람이 판정을 채운다. */
-function renderRecord({ bundle, rr, metrics, eta, letter, date, adopter = false }) {
+function renderRecord({ bundle, rr, metrics, eta, letter, date, adopter = false, donePlans = [] }) {
   const pro = adopter ? 'up:PRO-35' : 'PRO-35';
   const snap = ['included', 'closed', 'verifying', 'parked', 'failed', 'unrecorded', 'wallMin', 'workMin', 'tokens', 'tokensPerApproved', 'minPerApproved']
     .map(k => `snap_${k}: ${metrics[k] == null ? -1 : metrics[k]}`).join('\n');
@@ -291,7 +296,7 @@ function renderRecord({ bundle, rr, metrics, eta, letter, date, adopter = false 
     '## 2. 방향', '', `- 묶음에 적은 방향: ${bundle.direction || '미기입'}`, '- 이 회차로 그 gate 가 얼마나 움직였는가: (사람이 한 행으로 적는다)', '',
     '## 3. 판정 표', '', renderReview(bundle, rr).split('\n').slice(5).join('\n'),
     '## 4. 확인하지 못한 것 · 실행하지 않은 검사', '', ...(unknown.length ? [`- 잴 수 없었던 값: ${unknown.join(' · ')} (전사 없음 — 통과로 쓰지 않는다)`] : []), '- (실행하지 않은 검사를 적는다. 없으면 "없음")', '',
-    '## 5. 후보 목록', '', '- LSN 후보: (없음)', '- 제안 후보: (없음)', '- PLAN 완료 기록 초안 대상: (없음)', '',
+    '## 5. 후보 목록', '', '- LSN 후보: (없음)', '- 제안 후보: (없음)', `- PLAN 완료 기록 초안 대상: ${donePlans.length ? donePlans.join(' ') : '(없음)'}`, '',
     '## 6. 사람의 판정 시간', '', '- (판정에 든 시간을 적는다 — 묶음 판정이 건별 판정의 합보다 길면 표 형식을 고친다)', '',
   ].join('\n');
 }
@@ -371,6 +376,9 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     if (argv.includes('--review')) {
       if (json) { console.log(JSON.stringify({ bundle: b.id, rows: rr, metrics: runMetrics(rr) }, null, 2)); return OUTCOME.PASS; }
       process.stdout.write(renderReview(b, rr));
+      // 범위의 PLAN 이 끝났으면 그 완료 기록을 같은 자리에서 다룬다([PRO-38] ④) — 사람은 WO 판정과 PLAN 결과를 한 번에 본다.
+      const done = finishedPlans(root, b);
+      if (done.length) console.log(`\nPLAN 완료 기록 초안 대상(자식 전부 종결 · 기록 없음): ${done.join(' ')} — node scripts/scaffold.js EVD --parent <PLAN> --write`);
       return OUTCOME.PASS;
     }
     const dir = path.join(root, ANALYTICS_DIR);
@@ -379,7 +387,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     const letter = nextLetter(existing);
     if (!letter) { console.error('run-bundle: 회차 글자가 바닥났다(ANL-00z) — 계보 재설계가 필요하다.'); return OUTCOME.CLARIFY; }
     const date = localDate();
-    const txt = renderRecord({ bundle: b, rr, metrics: runMetrics(rr), eta: journal.eta([b.wos], rows.filter(r => !b.wos.includes(r.wo))), letter, date, adopter: !isTemplateRepo(root) });
+    const txt = renderRecord({ bundle: b, rr, metrics: runMetrics(rr), eta: journal.eta([b.wos], rows.filter(r => !b.wos.includes(r.wo))), letter, date, adopter: !isTemplateRepo(root), donePlans: finishedPlans(root, b) });
     if (argv.includes('--write')) {
       const file = path.join(dir, `ANL-00${letter}_run_${date.replace(/-/g, '')}.md`);
       fs.mkdirSync(dir, { recursive: true });
