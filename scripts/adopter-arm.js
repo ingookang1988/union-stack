@@ -504,6 +504,14 @@ function nonjsArm(ws) {
   bars.push({ name: '영수증 뒤 health: 차단 검사별 최신 포인터·나이 · 크래시 0', ok: !crashed(h1) && !!d1 && /zero 0d\(REJECT/.test(d1.value) && /ok 0d\(PASS/.test(d1.value),
     detail: d1 ? d1.value : `exit ${h1.code} · 측정 실패` });
   // [PRO-22] 단계 3·4 — 합성 diff(비-JS 제품: pytest 파일 삭제 · skip · noqa)로 약화 가드를 사본에서 돌린다.
+  // 사본의 활성 WO 가 `weakening:` 사유를 갖고 있으면 가드가 CLARIFY 를 PASS 로 바꾼다 — 이 바가 상류 평면의 그날 상태에 좌우된다([ADR-65] 와 같은 클래스).
+  // 형상은 약화 사유가 없는 평면이다: 그런 WO 를 사본에서 뺀다(사본만 — 상류 문서는 건드리지 않는다).
+  const sprintDir = path.join(ws, '.union-stack/sprint');
+  for (const f of fs.existsSync(sprintDir) ? fs.readdirSync(sprintDir) : []) {
+    if (!/^WO-.*\.md$/.test(f)) continue;
+    const p = path.join(sprintDir, f);
+    if (/^evidence:.*weakening:/m.test(fs.readFileSync(p, 'utf8'))) fs.rmSync(p);
+  }
   const diffPath = path.join(ws, 'weak.diff');
   fs.writeFileSync(diffPath, [
     'diff --git a/tests/test_api.py b/tests/test_api.py', 'deleted file mode 100644', 'index 1..0', '--- a/tests/test_api.py', '+++ /dev/null', '@@ -1,2 +0,0 @@',
