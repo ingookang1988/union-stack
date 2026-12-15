@@ -228,7 +228,8 @@ function run(argv = process.argv.slice(2)) {
   if (argv.includes('--record')) {
     const dir = path.join(root, '.union-stack/plan/analytics');
     let existing = [];
-    try { existing = fs.readdirSync(dir).filter(f => RETRO_RE.test(f)).map(f => f.match(RETRO_RE)[1]); } catch { /* 없음 */ }
+    // 글자 열은 ANL-00 전체가 함께 쓴다 — 실행 묶음 회차 기록(ANL-00<x>_run_…)도 같은 열이다([PRO-35] §8-4). 회고 파일만 보면 ID 가 겹친다.
+    try { existing = fs.readdirSync(dir).map(f => (f.match(/^ANL-00([a-km-np-z]+)_/) || [])[1]).filter(Boolean); } catch { /* 없음 */ }
     const letter = nextLetter(existing);
     if (!letter) { console.error('retro: 회차 글자가 바닥났다(ANL-00z) — 계보 재설계가 필요하다.'); return OUTCOME.CLARIFY; }
     const date = localDate();

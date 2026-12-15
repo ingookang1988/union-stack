@@ -213,6 +213,7 @@ check('rawStatus 는 원문 보존', parseWo('.union-stack/sprint/WO-60_x.md', [
   check('예약 절: 조건 미기입도 드러낸다', /\[WO-70a-3\].*미기입.*\| — \|/.test(reservedPart));
   check('예약이 없으면 절도 없다(기존 뷰와 같은 꼴)', !buildTable([{ ...FULL_WO, status: 'Active' }]).includes('예약'));
   check('활성 0 + 예약 1 이면 빈 행과 예약 절', (() => { const x = buildTable([rw]); return x.includes('활성 WO 없음') && x.includes('### 예약'); })());
+  check('묶음 절은 활성 표·예약 절 뒤에 붙는다', (() => { const x = buildTable([{ ...FULL_WO, status: 'Active' }, rw], null, '### 묶음\n| x |'); return x.indexOf('### 예약') < x.indexOf('### 묶음') && buildTable([{ ...FULL_WO, status: 'Active' }], null, '### 묶음').endsWith('### 묶음'); })());
   check('예약 절은 마커 블록에 그대로 주입된다', inject(NX, t).includes('### 예약') && inject(NX, t).includes('worktable:end'));
 }
 
@@ -224,6 +225,32 @@ check('rawStatus 는 원문 보존', parseWo('.union-stack/sprint/WO-60_x.md', [
   check('경고 초과: wo-oversize', codes(2100).join() === 'wo-oversize');
   check('어답터 budgets.wo·woWarn 으로 덮는다', codes(2100, { budgets: { wo: 2000, woWarn: 3000 } }).length === 0 && codes(1600, { budgets: { wo: 1000 } }).join() === 'wo-oversize');
   check('레코드에 토큰 수', typeof FULL_WO.tokens === 'number' && FULL_WO.tokens > 0);
+}
+
+// --- [PRO-35] ④ 종료 점검이 닫힘 조건을 통과하면 실행 일지에 끝 행을 붙인다 — WO 당 1회, 미충족이면 안 붙인다 ---
+{
+  const fsJ = require('fs'), osJ = require('os'), pathJ = require('path');
+  const journal = require('./run-journal');
+  const tmpJ = fsJ.mkdtempSync(pathJ.join(osJ.tmpdir(), 'wc-journal-'));
+  const quiet = fn => { const c = console.log, e = console.error; console.log = () => {}; console.error = () => {}; try { return fn(); } finally { console.log = c; console.error = e; } };
+  try {
+    const w = (rel, txt) => { fsJ.mkdirSync(pathJ.dirname(pathJ.join(tmpJ, rel)), { recursive: true }); fsJ.writeFileSync(pathJ.join(tmpJ, rel), txt); };
+    w('.union-stack/plan/PLAN-01a_x.md', '---\nstatus: Active\n---\n# p\n');
+    w('.union-stack/feature/live.md', '# live\n- [WO-01a-1] 반영\n');
+    w('.union-stack/sprint/WO-01a-1_done.md', '---\nid: WO-01a-1\nstatus: Verifying\nparent: PLAN-01a\nevidence: "none — 문서 작업"\nclosed_by:\n  - .union-stack/feature/live.md\n---\n## 목표\nx\n## 수용 기준\n- y\n## 증거\n- z\n');
+    w('.union-stack/sprint/WO-01a-2_open.md', '---\nid: WO-01a-2\nstatus: Active\nparent: PLAN-01a\n---\n## 목표\nx\n## 수용 기준\n- y\n## 증거\n- z\n');
+    check('닫힘 통과 → PASS', quiet(() => run(['WO-01a-1'], tmpJ)) === 0);
+    const rows1 = journal.parseRows(journal.read(tmpJ));
+    check('일지에 끝 행 1건(결과 = 현재 상태)', rows1.length === 1 && rows1[0].wo === 'WO-01a-1' && rows1[0].ev === 'end' && rows1[0].result === 'Verifying');
+    quiet(() => run(['WO-01a-1'], tmpJ));
+    check('다시 돌려도 행은 1건(멱등)', journal.parseRows(journal.read(tmpJ)).length === 1);
+    check('닫힘 미충족 WO 는 기록하지 않는다', quiet(() => run(['WO-01a-2'], tmpJ)) === 3 && journal.parseRows(journal.read(tmpJ)).length === 1);
+    fsJ.rmSync(pathJ.join(tmpJ, journal.FILE));
+    quiet(() => run(['WO-01a-1', '--no-journal'], tmpJ));
+    check('--no-journal 이면 쓰지 않는다', !fsJ.existsSync(pathJ.join(tmpJ, journal.FILE)));
+    quiet(() => run(['--table', '--write'], tmpJ));
+    check('--table 은 일지를 쓰지 않는다', !fsJ.existsSync(pathJ.join(tmpJ, journal.FILE)));
+  } finally { fsJ.rmSync(tmpJ, { recursive: true, force: true }); }
 }
 
 console.log(`work-close.test: ${pass} passed, ${fail} failed`);

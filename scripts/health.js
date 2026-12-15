@@ -89,7 +89,7 @@ function lastDateIn(txt) {
 }
 
 /** 순수 계산: 1차 지표 → 차원별 평가 리포트. (FS 비의존 → 테스트 용이) */
-function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null, sweepInfo = null, reservations = null }) {
+function computeHealth({ index, domainsDefined, guideCount, namingViolations, historyViolations, leakageViolations, oversize = [], brokenRefs = 0, budget = null, sync = null, lessons = null, effect = null, contracts = null, norms = null, roadmap = null, adapter = null, historyClarifications = 0, testInfra = null, receiptsInfo = null, retroInfo = null, upstream = null, census = null, sweepInfo = null, directionInfo = null, bundleInfo = null, reservations = null }) {
   const used = new Set(index.map(d => d.domain));
   const unused = domainsDefined.filter(d => !used.has(d));
   const locked = index.filter(d => LOCKED.includes(d.status));
@@ -231,6 +231,10 @@ function computeHealth({ index, domainsDefined, guideCount, namingViolations, hi
         ...rs.filter(r => (r.issues || []).length).map(r => `질문:${r.key}(${r.issues.map(i => i.code).join(',')})`),
         ...(reservations.unsupported || []).map(k => `범위 밖:${k}`)].join(' ') });
   }
+  // 방향([PRO-35] ⓪) — 정체성·로드맵이 채워졌는지의 사실. 영원히 INFO: 방향은 사람이 확인하는 것이지 게이트가 판정하는 것이 아니다.
+  if (directionInfo) dims.push({ name: 'direction', status: 'INFO', value: directionInfo.value, note: directionInfo.note });
+  // 실행 묶음([PRO-35] ⑥) — 열린 묶음과 회차 기록, 같은 모델·강도인 직전 회차 대비 Δ. 묶음도 회차도 없으면 차원이 없다.
+  if (bundleInfo) dims.push({ name: 'run bundles', status: 'INFO', value: bundleInfo.value, note: bundleInfo.note });
   if (sweepInfo) {
     // 소급 검토 관측([PRO-31] ⑥) — 결정이 `affects:` 를 선언했는데 검토 기록(그 결정을 인용하는 ANL)이 없고 대상이 아직 비종결인 수.
     // 영원히 INFO: 선언 유무와 검토 시점은 사람의 판단이지 결함이 아니다. 선언 부재는 0 이 아니라 무기입이다([ADR-28]).
@@ -378,11 +382,20 @@ function gather(root = path.resolve(__dirname, '..'), opts = {}) {
     sync, lessons: gatherLessons(root), effect: gatherEffectSurface(root), contracts, norms, roadmap, adapter,
     testInfra: gatherTestInfra(root), receiptsInfo: gatherReceipts(root, adapter), retroInfo: gatherRetro(root), sweepInfo: gatherSweep(root),
     reservations: computeReservations(index, opts.today || new Date().toISOString().slice(0, 10)),
+    directionInfo: gatherDirection(root), bundleInfo: gatherBundleInfo(root),
     upstream: gatherUpstream(root, { refresh: !!opts.upstreamRefresh }),
     census: isTemplateRepo(root) ? { round: censusRound.latestRound(root), today: opts.today || new Date().toISOString().slice(0, 10) } : null,
   });
   // 판정(dims) 외에 원자료도 함께 낸다 — 대시보드가 같은 수집을 두 번 하지 않도록(합성 원칙).
   return { ...r, sizes, sizeCapKb: SIZE_CAP_KB, sync, contracts, norms, roadmap, adapter, concerns: concernUsage(index) };
+}
+
+/** 방향 확인([PRO-35] ⓪) · 실행 묶음([PRO-35] ⑥) 수집 — 얇은 래퍼. 고장·미배송은 null 로(점수표가 통째로 죽지 않게 — [ADR-28]). */
+function gatherDirection(root) {
+  try { const dc = require('./direction-check'); return dc.summary(dc.gather(root)); } catch { return null; }
+}
+function gatherBundleInfo(root) {
+  try { const rb = require('./run-bundle'); return rb.summary(rb.gatherBundles(root), rb.runRecords(root)); } catch { return null; }
 }
 
 /** 미검토 결정 수집([PRO-31] ⑥) — decision-sweep 의 얇은 래퍼. 고장·미배송은 null 로(점수표가 통째로 죽지 않게 — [ADR-28]). */

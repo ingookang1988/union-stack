@@ -13,9 +13,14 @@ check('initialize capabilities.tools', !!init.result.capabilities.tools);
 
 // tools/list
 const list = handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-check('tools/list 5개', list.result.tools.length === 5);
+check('tools/list 6개', list.result.tools.length === 6);
 check('tools 모두 inputSchema', list.result.tools.every(t => t.inputSchema && t.name));
-check('TOOLS export 일치', TOOLS.length === 5);
+check('TOOLS export 일치', TOOLS.length === 6);
+// [PRO-35] ① 묶음 후보 — 읽기 전용. 포함·제외·분할·예상 시간·방향이 한 응답에 온다.
+{
+  const bc = callTool('bundle_candidates', {});
+  check('bundle_candidates: 후보 구조', Array.isArray(bc.included) && Array.isArray(bc.excluded) && Array.isArray(bc.partitions) && !!bc.eta && !!bc.direction);
+}
 
 // notifications/initialized → null(응답 없음)
 check('notification → null', handle({ jsonrpc: '2.0', method: 'notifications/initialized' }) === null);

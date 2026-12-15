@@ -100,7 +100,17 @@ try {
   check('예약 뼈대: Reserved + 착수 조건 + 재검토일', [rp.ok, rr.status, rr.startWhen, rr.reviewBy, rr.evidence], [true, 'Reserved', '계약 체결 · [WO-01a-1] 종결', '2027-02-01', 'none — 예약(착수 전)']);
   check('예약 뼈대: 발행 린트 이슈 0 · 토큰 상한', [checkIssuance(rr, [{ domain: 'PLAN', id: '01a', file: 'x' }]), rp.tokens <= MAX_TOKENS], [[], true]);
   check('CLI --reserved --start-when → PASS(0)', silent(() => run(['WO', '--parent', 'PLAN-01a', '--title', 'Held', '--reserved', '--start-when', '계약 체결'], tmp)), 0);
-  check('WO 외 도메인은 미지원 CLARIFY(3)', silent(() => run(['PLAN', '--parent', 'PLAN-01a', '--title', 'x'], tmp)), 3);
+  check('미지원 도메인은 CLARIFY(3)', silent(() => run(['PLAN', '--parent', 'PLAN-01a', '--title', 'x'], tmp)), 3);
+  // [PRO-35] ② 묶음 뼈대(WF) — 범위 없이는 거부, 있으면 메타 계보 00 의 다음 글자로 후보 계산 결과를 채워 찍는다.
+  check('WF: --scope 없으면 거부', silent(() => run(['WF', '--title', 'Pilot', '--write'], tmp)), 3);
+  check('WF: 색인에 없는 범위는 거부 · 무쓰기', [silent(() => run(['WF', '--scope', 'PLAN-77', '--title', 'Pilot', '--write'], tmp)), fs.readdirSync(path.join(tmp, '.union-stack/sprint')).some(f => f.startsWith('WF-'))], [3, false]);
+  check('WF: 포함할 WO 가 없으면(전부 빈 뼈대) 거부', plan(tmp, { domain: 'WF', scope: ['PLAN-01a'], title: 'Pilot run' }).ok, false);
+  w('.union-stack/plan/PLAN-02_refunds.md', '---\nstatus: Active\n---\n# p\n');
+  w('.union-stack/sprint/WO-02a-1_ready.md', '---\nid: WO-02a-1\ntitle: Ready\nstatus: Draft\nparent: PLAN-02\nevidence: "none — 착수 전"\nclosed_by: []\n---\n## 목표\n환불 흐름을 붙인다.\n## 수용 기준\n- 테스트 통과\n## 증거\n- 닫을 때 적는다.\n');
+  const wp = plan(tmp, { domain: 'WF', scope: ['PLAN-02'], title: 'Pilot run' });
+  check('WF: 첫 묶음은 WF-00a · Draft · 범위와 포함 WO 가 채워진다', [wp.ok, wp.id, wp.file, /^status: Draft$/m.test(wp.body), /^scope: \[PLAN-02\]$/m.test(wp.body), /^wos: \[WO-02a-1\]$/m.test(wp.body)], [true, '00a', '.union-stack/sprint/WF-00a_pilot_run.md', true, true, true]);
+  check('WF: 예산은 범위 비례(목표 ≥ 1500)', wp.target >= 1500 && wp.tokens <= wp.target, true);
+  check('WF: CLI --write → PASS · 네이밍 통과 · 다음은 WF-00b', [silent(() => run(['WF', '--scope', 'PLAN-02', '--title', 'Pilot run', '--write'], tmp)), lint(tmp).filter(v => v.file && v.file.includes('WF-00a')).length, plan(tmp, { domain: 'WF', scope: ['PLAN-02'], title: 'Next' }).id], [0, 0, '00b']);
   check('--json 은 계획을 기계 판독으로', (() => { let out = ''; const c = console.log; console.log = s => { out += s; }; try { run(['WO', '--parent', 'PLAN-01a', '--title', 'J', '--json'], tmp); } finally { console.log = c; } return JSON.parse(out).id; })(), '01a-3');
   const cli = spawnSync(process.execPath, [path.resolve(__dirname, 'scaffold.js'), '--contract'], { encoding: 'utf8' });
   check('CLI --contract 출력', cli.status === 0 && /scaffold/.test(cli.stdout), true);

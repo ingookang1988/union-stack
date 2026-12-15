@@ -11,7 +11,8 @@
 //   --table   sprint/next.md 작업대 뷰 재생성 — 활성 WO만. 상태 정본은 WO 문서 frontmatter 하나뿐이며
 //             표는 파생 뷰다(`plan/_GUIDE`: "수명주기를 디렉터리에도 인코딩하지 마라 — 중복은 드리프트").
 //
-// read-only · zero-dep (--table 시에만 next.md 기록).
+// read-only · zero-dep. 쓰는 곳은 둘뿐이다: `--table --write` 의 next.md, 그리고 닫힘 조건을 통과한 WO 의 실행 일지 끝 행
+// ([PRO-35] ④ — WO 당 1회, `--no-journal` 로 끈다. 일지는 run-journal.js 가 쓴다).
 const fs = require('fs');
 const path = require('path');
 const { walkFiles } = require('./fs_walk');
@@ -252,7 +253,7 @@ function checkClosure(wo, traceTexts = {}, siblings = [], phases = [], receiptCt
 }
 
 /** WO 목록 → 작업대 본문(순수, id 정렬): 활성 표 + (있으면) 예약 절. */
-function buildTable(wos, ready = null) {
+function buildTable(wos, ready = null, bundleBlock = '') {
   const rows = wos
     .filter(w => w && ACTIVE.has(w.status))
     .sort((a, b) => a.id.localeCompare(b.id))
@@ -273,8 +274,10 @@ function buildTable(wos, ready = null) {
     const mark = ready && ready.has(`WO-${w.id}`) ? ' · **착수 판단 후보**' : '';
     return `| ${renderId('WO', w.id, w.label || null)} | ${w.title || '—'} | ${parent} | ${cond}${mark} | ${w.reviewBy ? cell(w.reviewBy) : '—'} |`;
   });
-  if (!reserved.length) return active;
-  return `${active}\n\n### 예약 — 착수 조건을 기다리는 WO\n| WO | 제목 | 부모 | 착수 조건 | 재검토일 |\n|---|---|---|---|---|\n${reserved.join('\n')}`;
+  // 묶음 절([PRO-35] ②) — 종결되지 않은 묶음 문서(WF). 호출부가 run-bundle 의 bundleSection 으로 만들어 넘긴다(없으면 빈 문자열).
+  const tail = bundleBlock ? `\n\n${bundleBlock}` : '';
+  if (!reserved.length) return active + tail;
+  return `${active}\n\n### 예약 — 착수 조건을 기다리는 WO\n| WO | 제목 | 부모 | 착수 조건 | 재검토일 |\n|---|---|---|---|---|\n${reserved.join('\n')}${tail}`;
 }
 
 /** next.md 마커 블록에 주입(순수). 마커 없으면 null. 지배적 EOL 보존. */
@@ -305,6 +308,21 @@ function readTraces(root, paths) {
   return out;
 }
 
+/**
+ * 실행 일지 끝 행([PRO-35] ④) — 닫힘 조건을 통과한 WO 의 소요 시간을 일지에 붙인다(WO 당 1회 · 멱등 · `--no-journal` 로 끈다).
+ * 묶음을 한 번도 안 돌린 평면에서도 표본이 쌓여야 첫 묶음의 예상 시간이 근거를 갖는다. 일지를 못 써도 종료 점검은 실패가 아니다.
+ */
+function journalEnd(root, wo, argv, quiet = false) {
+  if (argv.includes('--no-journal')) return null;
+  try {
+    const journal = require('./run-journal');
+    const i = argv.indexOf('--transcripts');
+    const r = journal.recordEnd(root, { wo: `WO-${wo.id}`, result: wo.status === 'Closed' ? 'Closed' : 'Verifying', transcripts: i >= 0 ? argv[i + 1] : null });
+    if (!quiet && r.row) console.log(`  · 실행 일지에 기록 — 벽시계 ${r.row.wallMin == null ? '알 수 없음' : journal.human(r.row.wallMin)}(${r.row.src})`);
+    return r.row || null;
+  } catch { return null; }
+}
+
 function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..')) {
   const wos = gather(root);
   const json = argv.includes('--json');
@@ -325,6 +343,11 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     const res = reservations(index, new Date().toISOString().slice(0, 10), docs);
     issuance.push(...reservationQuestions(res));
     const ready = new Set(res.ready);
+    // 묶음([PRO-35] ②) — 발행 검사(질문만)와 작업대의 묶음 절. 늦은 require: run-bundle 이 이 모듈을 읽는다.
+    const rb = require('./run-bundle');
+    const bundles = rb.gatherBundles(root);
+    issuance.push(...bundles.flatMap(b => rb.checkBundle(b, index).map(q => ({ key: b.id, ...q }))));
+    const bundleBlock = rb.bundleSection(bundles);
     const surface = () => {
       if (!issuance.length) return;
       console.error('\n[work-close] 발행 계약 미충족 (CLARIFY — 차단하지 않는다, [PRO-19]):');
@@ -338,7 +361,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
       // 어답터에 쓰는 생성 파일의 상류 ID 는 [up:ID]([WO-29a-3] — 로컬 PRO-15 가 없는 어답터의 ref-linter --strict Fail-close, C 실측).
       current = isTemplateRepo(root) ? NEXT_SKELETON : prefixUpstreamRefs(NEXT_SKELETON);
     }
-    const expected = inject(current, buildTable(wos, ready));
+    const expected = inject(current, buildTable(wos, ready, bundleBlock));
     if (expected === null) {
       console.error('work-close: next.md 에 마커 블록(<!-- worktable:begin/end -->)이 없음 — 블록을 먼저 추가하라.');
       surface();
@@ -360,7 +383,7 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     return issuance.length ? OUTCOME.CLARIFY : OUTCOME.PASS;
   }
 
-  const target = argv.find(a => !a.startsWith('--'));
+  const target = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--transcripts')[0];
   if (!target) {
     console.error('사용법: node scripts/work-close.js <WO-ID> | --table [--write]');
     return OUTCOME.CLARIFY;
@@ -379,12 +402,13 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
   const receiptCtx = { declared: (cfgClose.checks || []).length > 0, receipts: receipts.parseReceipts(receipts.read(root) || '') };
   const { issues, info } = checkClosure(wo, readTraces(root, wo.closed_by), siblings, phases, receiptCtx);
 
-  if (json) { console.log(JSON.stringify({ wo, issues, info }, null, 2)); return issues.length ? OUTCOME.CLARIFY : OUTCOME.PASS; }
+  if (json) { const journal = issues.length ? null : journalEnd(root, wo, argv, true); console.log(JSON.stringify({ wo, issues, info, journal }, null, 2)); return issues.length ? OUTCOME.CLARIFY : OUTCOME.PASS; }
 
   console.log(`# work-close ${target} — status: ${wo.status || '(미기입)'}${wo.rawStatus && wo.rawStatus !== wo.status ? ` (로컬 어휘 ${wo.rawStatus} → statusMap)` : ''}`);
   if (info.length) info.forEach(i => console.log(`  · ${i}`));
   if (!issues.length) {
     console.log(`  ✓ 닫힘 조건 충족 — 흔적 ${wo.closed_by.length}곳 · 증거 명시됨.`);
+    journalEnd(root, wo, argv);
     console.log('  → 세션 종료 시 이 문서를 .union-stack/sprint/archived/ 로 옮기고 `--table --write` 로 뷰를 갱신하라([PRO-15]).');
     return OUTCOME.PASS;
   }

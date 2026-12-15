@@ -18,6 +18,8 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { kind: { type: 'string', description: '예: pivot, lesson, adr, proposal, session' } }, required: ['kind'] } },
   { name: 'zfs_lint', description: 'ZFS 네이밍 위반 목록(쓰기 전 자가검사).',
     inputSchema: { type: 'object', properties: {} } },
+  { name: 'bundle_candidates', description: '실행 묶음 후보([PRO-35]): 범위의 열린 WO 를 포함·제외(사유)·분할·단계·예상 시간·방향 확인으로 낸다. 읽기 전용 — 문서를 쓰지 않는다.',
+    inputSchema: { type: 'object', properties: { scope: { type: 'string', description: '쉼표 목록(예: PLAN-01a,PLAN-02). 비우면 열린 PLAN 전부' } } } },
   { name: 'list_docs', description: 'ZFS 문서 색인(선택: domain 필터).',
     inputSchema: { type: 'object', properties: { domain: { type: 'string' } } } },
 ];
@@ -40,6 +42,10 @@ function callTool(name, args = {}) {
   if (name === 'blast_radius') { const id = parseId(args.id || ''); if (!id) throw new Error(`bad id: ${args.id}`); return blastRadius(id, buildIndex()); }
   if (name === 'where_to_record') return whereToRecord(args.kind);
   if (name === 'zfs_lint') return { violations: lint() };
+  if (name === 'bundle_candidates') {
+    const scope = String(args.scope || '').split(',').map(x => x.trim()).filter(Boolean);
+    return require('./run-bundle').gather(require('path').resolve(__dirname, '..'), scope);
+  }
   if (name === 'list_docs') {
     // 파생 라벨([PRO-26] ④) — ID 단독 자리라 라벨을 함께 낸다(upward_fetch·blast_radius 는 file 을 내므로 생략).
     const idx = buildIndex();
