@@ -37,6 +37,8 @@ try {
 if (require('./adapter').isTemplateRepo()) {
   const upstream = lint(path.resolve(__dirname, '..'));
   check('상류: 네이밍·중복 위반 0', upstream.length === 0);
+  // 도구가 쓰는 raw 파일은 ZFS 이름을 갖지 않는다 — 영수증과 실행 일지([PRO-35] ④). 일지는 첫 종료 행이 붙을 때 처음 생긴다.
+  check('면제: receipts.md · run-journal.md', require('./zfs-linter').IGNORED.has('receipts.md') && require('./zfs-linter').IGNORED.has('run-journal.md'));
 } else console.log('(어답터: 상류 청결도 단언 건너뜀)');
 
 console.log(`\n${pass} passed, ${fail} failed`);

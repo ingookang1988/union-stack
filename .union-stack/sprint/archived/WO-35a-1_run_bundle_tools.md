@@ -2,9 +2,9 @@
 ---
 id: WO-35a-1
 title: 방향 확인 · 묶음 후보 · 묶음 문서 · 리뷰 표 · 회차 기록 — [PRO-35] 단계 a·b·c·e
-status: Verifying
+status: Closed
 parent: PRO-35
-evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 ddb624e). rcpt:n/a — 로컬 실행: direction-check.test 30 · run-bundle.test 64 · scaffold.test 61 · mcp-server.test 15 · 어답터 팔 bundle 형상 9/9 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). weakening: mcp-server.test 의 도구 수 5→7 은 임계 완화가 아니라 도구 2개 추가에 따른 정답 갱신. 단계 g(상류 시범 묶음)는 미실행 — 상류에 묶을 열린 PLAN 이 예시 1건뿐이다. 사람 판정 대기"
+evidence: "구현 완료(2026-12-15, 테스트 먼저 — 커밋 ddb624e). rcpt:n/a — 로컬 실행: direction-check.test 30 · run-bundle.test 64 · scaffold.test 61 · mcp-server.test 15 · 어답터 팔 bundle 형상 9/9 · 전체 스위트 60 중 58 통과(실패 2 = 미커밋 ref/·spike 탓의 누설·ref 테스트 — [ADR-39]). weakening: mcp-server.test 의 도구 수 5→7 은 임계 완화가 아니라 도구 2개 추가에 따른 정답 갱신. 단계 g(상류 시범 묶음)는 미실행 — 상류에 묶을 열린 PLAN 이 예시 1건뿐이다. 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md, .union-stack/reference/tools/TOOL-39_direction_check.md, .union-stack/reference/tools/TOOL-40_run_bundle.md]
 version: 1.0
 ---

@@ -2,9 +2,9 @@
 ---
 id: WO-35f-1
 title: 가이드 · 도구 카드 · CHANGELOG · MIGRATION — [PRO-35]~[PRO-38] 문서 단계
-status: Verifying
+status: Closed
 parent: PRO-35
-evidence: "작성 완료(2026-12-15 — 커밋 48455b2). rcpt:n/a — 문서 단계: 권한 가드 strict 통과 · tools-index 통과(160자 초과 0) · smell 린터 42장 통과 · ZFS 네이밍 통과 · AGENTS.md 5953→6248 tok(색인 4줄 +213 · 예산 문단 +83). 사람 판정 대기"
+evidence: "작성 완료(2026-12-15 — 커밋 48455b2). rcpt:n/a — 문서 단계: 권한 가드 strict 통과 · tools-index 통과(160자 초과 0) · smell 린터 42장 통과 · ZFS 네이밍 통과 · AGENTS.md 5953→6248 tok(색인 4줄 +213 · 예산 문단 +83). 2026-12-15 사용자 채팅 판정으로 Closed"
 closed_by: [.union-stack/verification/derived/state.md]
 version: 1.0
 ---
