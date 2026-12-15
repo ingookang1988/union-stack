@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-08] check-prereqs
 
 ## 용도
+작업 진입 전 필수 산출물(부트스트랩 문서 · 작업 ID 의 계보 전거)을 Fail-close 로 검사한다.
+
 작업 진입 전 필수 산출물을 Fail-close로 검사한다 — 부트스트랩(IDENTITY·HANDOFF 5부) + 작업 ID의 계보 전거(PLAN/CON/ARCH 존재).
 
 ## 언제 쓰나

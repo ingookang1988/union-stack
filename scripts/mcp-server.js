@@ -18,6 +18,10 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { kind: { type: 'string', description: '예: pivot, lesson, adr, proposal, session' } }, required: ['kind'] } },
   { name: 'zfs_lint', description: 'ZFS 네이밍 위반 목록(쓰기 전 자가검사).',
     inputSchema: { type: 'object', properties: {} } },
+  { name: 'bundle_candidates', description: '실행 묶음 후보([PRO-35]): 범위의 열린 WO 를 포함·제외(사유)·분할·단계·예상 시간·방향 확인으로 낸다. 읽기 전용 — 문서를 쓰지 않는다.',
+    inputSchema: { type: 'object', properties: { scope: { type: 'string', description: '쉼표 목록(예: PLAN-01a,PLAN-02). 비우면 열린 PLAN 전부' } } } },
+  { name: 'plan_close', description: 'PLAN 종료 점검([PRO-38]): WO 를 직접 자식으로 가진 PLAN 마다 자식 종결 여부·짝 완료 기록(EVD)·질문. 읽기 전용 — 상태를 바꾸지 않는다.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'PLAN ID(선택). 비우면 전부' } } } },
   { name: 'list_docs', description: 'ZFS 문서 색인(선택: domain 필터).',
     inputSchema: { type: 'object', properties: { domain: { type: 'string' } } } },
 ];
@@ -40,11 +44,21 @@ function callTool(name, args = {}) {
   if (name === 'blast_radius') { const id = parseId(args.id || ''); if (!id) throw new Error(`bad id: ${args.id}`); return blastRadius(id, buildIndex()); }
   if (name === 'where_to_record') return whereToRecord(args.kind);
   if (name === 'zfs_lint') return { violations: lint() };
+  if (name === 'bundle_candidates') {
+    const scope = String(args.scope || '').split(',').map(x => x.trim()).filter(Boolean);
+    return require('./run-bundle').gather(require('path').resolve(__dirname, '..'), scope);
+  }
+  if (name === 'plan_close') {
+    const only = String(args.id || '').replace(/^\[|\]$/g, '').replace(/^PLAN-/, '') || null;
+    return require('./plan-close').gather(require('path').resolve(__dirname, '..'), only);
+  }
   if (name === 'list_docs') {
     // 파생 라벨([PRO-26] ④) — ID 단독 자리라 라벨을 함께 낸다(upward_fetch·blast_radius 는 file 을 내므로 생략).
     const idx = buildIndex();
     const labels = require('./label').labelMap(idx);
-    const docs = (args.domain ? idx.filter(d => d.domain === args.domain) : idx).map(d => ({ ...d, label: labels.get(`${d.domain}-${d.id}`) || null }));
+    // 착수 판단 후보([PRO-37] ④) — 예약 문서의 착수 조건에 적힌 선행 문서가 전부 종결이면 startReady: true. 표시일 뿐, 상태는 사람이 바꾼다.
+    const ready = new Set(require('./query').reservations(idx, new Date().toISOString().slice(0, 10)).ready);
+    const docs = (args.domain ? idx.filter(d => d.domain === args.domain) : idx).map(d => ({ ...d, label: labels.get(`${d.domain}-${d.id}`) || null, ...(ready.has(`${d.domain}-${d.id}`) ? { startReady: true } : {}) }));
     return { docs };
   }
   throw new Error(`unknown tool: ${name}`);

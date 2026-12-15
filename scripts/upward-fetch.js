@@ -21,7 +21,7 @@ const arg = args.find((a, i) => !a.startsWith('--') && !(sections && i === si + 
 if (!arg) { console.error('사용법: node scripts/upward-fetch.js <ID|파일명> [--json]'); process.exit(2); }
 // 상류 참조([PRO-27] ①) — 로컬 색인에서 해소하지 않는다. 상류 문서는 상류 레포에서 읽는다.
 if (isUpstreamRef(arg)) {
-  if (json) { console.log(JSON.stringify({ id: arg, external: true, context: [], lessons: [] }, null, 2)); process.exit(0); }
+  if (json) { console.log(JSON.stringify({ id: arg, external: true, context: [], lessons: [], records: [] }, null, 2)); process.exit(0); }
   console.log(`# Upward Fetching: ${arg}\n  INFO: 상류 참조(up:) — 로컬 색인에서 해소하지 않는 외부 참조다([PRO-27] ①). 상류 레포에서 읽어라.`);
   process.exit(0);
 }
@@ -49,6 +49,11 @@ else console.log('  (없음)');
 console.log('\n## 시간축 경고 (같은 계보의 LSN — 과거 반복 실패)');
 if (r.lessons.length) r.lessons.forEach(d => console.log(`  ⚠ [${d.domain}-${d.id}] ${d.file}${banner(d)}`));
 else console.log('  (없음)');
+// 완료 기록([PRO-38] ①) — 같은 계보의 앞선 기획이 약속 대비 무엇을 했는가. 있을 때만 절을 낸다.
+if (r.records && r.records.length) {
+  console.log('\n## 완료 기록 (같은 계보의 EVD — 약속 대비 결과)');
+  r.records.forEach(d => console.log(`  [${d.domain}-${d.id}] ${d.file}${d.status && d.status !== 'Closed' ? `  (${d.status} — 판정 전)` : ''}`));
+}
 if (excerpts) {
   const inj = excerpts.reduce((t, e) => t + e.tokens, 0), full = excerpts.reduce((t, e) => t + e.full, 0);
   console.log(`\n## 계약 절 발췌 ([PRO-28] ③ — 계약 절${extra.length ? ' + ' + extra.join('·') : ''} 만 · ~${inj}/${full} tok)`);

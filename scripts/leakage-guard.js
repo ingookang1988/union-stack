@@ -63,6 +63,11 @@ const METHODOLOGY = new Set([
   'PRO-32_plan_reservation.md', 'WO-32a-1_waiting_status_reserved.md',
   'WO-32b-1_waiting_excluded_from_active.md', 'WO-32c-1_reservation_checks_health.md',
   'WO-32d-1_reserved_context_note.md', 'WO-32e-1_reservation_guides.md',
+  // 실행 묶음 · 예산 성격별 운영 · WO 예약 · PLAN 완료 기록 제안(2026-12-15): 상류 방법론, 어답터 이름·경로·실제 사용자 값 없음.
+  'PRO-35_run_bundle.md', 'PRO-36_budget_by_kind.md', 'PRO-37_wo_reservation.md', 'PRO-38_plan_completion_record.md',
+  'WO-35d-1_run_journal_wo_duration.md', 'WO-37a-1_wo_reserved_checks.md',
+  'TOOL-39_direction_check.md', 'TOOL-40_run_bundle.md', 'TOOL-41_run_journal.md', 'TOOL-42_plan_close.md',
+  'WO-35a-1_run_bundle_tools.md', 'WO-35f-1_bundle_budget_reserve_docs.md', 'WO-36a-1_budget_by_kind.md', 'WO-37b-1_wo_reserved_worktable.md', 'WO-38a-1_plan_close_record.md',
   'TOOL-37_profile_resolve.md',
   'WO-30a-1_distribution_contract.md',
   'WO-30b-1_distribution_policy.md', 'WO-30b-2_delivery_routes.md', 'WO-30b-3_boundary_verification.md',

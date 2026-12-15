@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-23] work-close
 
 ## 용도
+WO 를 닫을 때 상위 축 흔적·증거를 묻고, 작업대 뷰(활성 표 · 예약 절)를 WO 문서에서 재생성한다.
+
 WO를 닫을 때 상위 축 흔적(`closed_by`)과 증거(`evidence`)를 검사해 미충족을 CLARIFY로 표면화하고, `sprint/next.md` 작업대 뷰를 WO 문서에서 재생성한다([PRO-15]). `--table`은 활성 WO의 **발행 계약**(필수 3절 + 실존·계보 일치 `parent:`)도 함께 표면화한다([PRO-19] — 종료 의례의 상류 대칭).
 필수 3절은 `adapter.json sections` 별칭 맵으로 해소한다([PRO-28] ①② — 정규화 뒤 정확·접두 일치, 맵 없음 = 상류 표기). `## 증거` 절이 없어도 frontmatter
 `evidence:` 가 있으면 충족. 매칭 실패는 CLARIFY 에 맵 안내 한 줄 — 문서를 고치라고 하지 않는다. `next.md` 가 없으면(손 이식 어답터) 검사는 CLARIFY, `--table --write` 가
@@ -32,6 +34,7 @@ node scripts/work-close.js WO-01a-1          # 닫힘 점검: 0(충족) / 3(CLAR
 node scripts/work-close.js --table           # 작업대 뷰 드리프트 검사
 node scripts/work-close.js --table --write   # next.md 마커 블록 재생성
 node scripts/work-close.js WO-01a-1 --json   # 기계 판독 (--contract 로 계약 출력)
+node scripts/work-close.js WO-01a-1 --no-journal   # 실행 일지 종료 행을 붙이지 않는다([TOOL-41])
 ```
 
 ## 검사 항목

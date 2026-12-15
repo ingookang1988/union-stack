@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-33] label
 
 ## 용도
+ID 만 나오는 자리(작업대 · 문서 목록)에 사람이 읽을 라벨을 붙인다.
+
 ID 만 단독으로 나오는 자리(`sprint/next.md` 작업대 · MCP `list_docs`)에 사람이 읽을 라벨을 붙인다 — `[WO-27a-1 · prereq_upstream]`([PRO-26] ④ v0.2).
 선언이 아니라 **파생**이다: 자기 slug 의 첫 1~2 토큰(stopword 제거), 비면 직계 부모의 slug. frontmatter `mnemonic:`(2~16자 소문자·숫자·`_-`)은 **선택적 override**
 로 어디서나 허용되고 frontmatter 부모(`plan:`·`parent:`) → ID 산술 조상 순으로 상속된다([PRO-27] ③). 유일성 강제 없음. `node scripts/label.js` 가 루트별 니모닉 표의

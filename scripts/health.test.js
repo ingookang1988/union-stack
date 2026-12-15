@@ -47,8 +47,8 @@ const nonLeakFails = g.dims.filter(d => d.status === 'FAIL' && d.name !== 'leaka
 if (require('./adapter').isTemplateRepo()) check('gather 커밋 평면 게이트 그린', nonLeakFails === 0);
 else check('어답터: gather 가 전 절을 산출(판정은 어답터 몫)', g.dims.every(d => d.name && d.status));
 // 상류 자신은 adopter census 차원이 하나 더 있다([WO-29a-6]) — 어답터 팔 사본(템플릿 아님)에서는 22.
-check('gather dims 22 + 상류 전용 1 (관측 13절 포함 — test infra [PRO-21] · receipts [PRO-22] · retro due [PRO-25] · upstream [PRO-29] · adopter census [PRO-29] ② · decision sweep [PRO-31] ⑥ · reservations [PRO-32] ④)',
-  g.dims.length === 22 + (require('./adapter').isTemplateRepo() ? 1 : 0));
+check('gather dims 23 + 상류 전용 1 (관측 14절 포함 — test infra [PRO-21] · receipts [PRO-22] · retro due [PRO-25] · upstream [PRO-29] · adopter census [PRO-29] ② · decision sweep [PRO-31] ⑥ · reservations [PRO-32] ④ · direction [PRO-35] ⓪. run bundles 는 묶음·회차가 생길 때만)',
+  g.dims.length === 23 + (g.dims.some(d => d.name === 'run bundles') ? 1 : 0) + (g.dims.some(d => d.name === 'plan close') ? 1 : 0) + (require('./adapter').isTemplateRepo() ? 1 : 0));
 // 로드맵 배선 관측([PRO-19] ②) — 판정 없는 INFO. roadmap 은 Schema 라 표면화가 수단의 전부다.
 const rDim = g.dims.find(d => d.name === 'roadmap wiring');
 check('roadmap wiring 절은 INFO', rDim && rDim.status === 'INFO');
@@ -174,6 +174,31 @@ check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /
   const rwOld = computeHealth({ ...hb2, roadmap: { phases: 1, active: 1, unanchored: [], stale: [] } }).dims.find(d => d.name === 'roadmap wiring');
   check('roadmap wiring: 대기 필드 없는 입력(구버전)도 그대로', !!rwOld && !/대기/.test(rwOld.value + rwOld.note));
 }
+// --- [PRO-35] ⓪⑥ direction · run bundles 차원 — 둘 다 영원히 INFO. 미수집이면 차원이 없다 ---
+{
+  const hb5 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
+  const base5 = computeHealth(hb5);
+  const withDir = computeHealth({ ...hb5, directionInfo: { value: '미확인 — identity-example', note: '2건의 질문' }, bundleInfo: { value: '열린 묶음 1(WF-00a:Active) · 회차 기록 0', note: '' } });
+  const dd = withDir.dims.find(d => d.name === 'direction'), bd = withDir.dims.find(d => d.name === 'run bundles');
+  check('direction: INFO + 사유', !!dd && dd.status === 'INFO' && /identity-example/.test(dd.value));
+  check('run bundles: INFO + 열린 묶음', !!bd && bd.status === 'INFO' && /WF-00a/.test(bd.value));
+  check('direction·run bundles: 실패·경고 수를 바꾸지 않는다', withDir.fails === base5.fails && withDir.warns === base5.warns);
+  const pcd = computeHealth({ ...hb5, planCloseInfo: { value: '완료 기록 후보 1 · 작성 중 0 · 기록됨 0 (점검 대상 PLAN 2)', note: '후보: PLAN-01a' } });
+  const pd = pcd.dims.find(d => d.name === 'plan close');
+  check('plan close: INFO + 후보 · 실패·경고 불변 · 미수집이면 없음', !!pd && pd.status === 'INFO' && /PLAN-01a/.test(pd.note) && pcd.warns === base5.warns && base5.dims.every(d => d.name !== 'plan close'));
+  check('direction·run bundles: 미수집이면 차원 없음', base5.dims.every(d => d.name !== 'direction' && d.name !== 'run bundles'));
+}
+// --- [PRO-36] ⑤ context budget 차원 — 경고 초과·이동 가능분 = WARN, 목표만 넘음 = INFO ---
+{
+  const hb4 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
+  const B = (o = {}) => ({ total: 2600, totalCap: 4000, totalWarn: 5300, over: 0, info: 0, rows: [{ name: 'handoff', tokens: 1479, budget: 1500, warn: 2500, status: 'OK' }], movable: { items: [], total: 0 }, ...o });
+  const dim = b => computeHealth({ ...hb4, budget: b }).dims.find(d => d.name === 'context budget');
+  check('budget: 목표 내 · 이동 가능분 0 → OK', dim(B()).status === 'OK');
+  check('budget: 목표만 넘음 → INFO', dim(B({ info: 1, rows: [{ name: 'handoff', tokens: 1800, budget: 1500, warn: 2500, status: 'INFO' }] })).status === 'INFO');
+  check('budget: 경고 초과 → WARN(경고선 표기)', (() => { const d = dim(B({ over: 1, rows: [{ name: 'handoff', tokens: 2600, budget: 1500, warn: 2500, status: 'OVER' }] })); return d.status === 'WARN' && /handoff:2600>2500/.test(d.note); })());
+  check('budget: 이동 가능분이 남았으면 WARN', (() => { const d = dim(B({ movable: { items: [{ kind: 'handoff', id: 'x', tokens: 40 }], total: 40 } })); return d.status === 'WARN' && /이동 가능분 40/.test(d.value); })());
+  check('budget: 이동 가능분 미수집(구버전 계측)도 동작', dim({ total: 1, totalCap: 4000, over: 0, rows: [] }).status === 'OK');
+}
 // --- [PRO-32] ④ reservations 차원 — 예약을 활성에서 뺀 만큼 따로 보인다. 영원히 INFO ---
 {
   const hb3 = { index, domainsDefined: defined, guideCount: 5, namingViolations: 0, historyViolations: 0, leakageViolations: 0 };
@@ -188,6 +213,10 @@ check('retro due: 사유 없으면 INFO 현재 값', rtNo.status === 'INFO' && /
   check('reservations: 실패·경고 수를 바꾸지 않는다', full.fails === computeHealth(hb3).fails && full.warns === computeHealth(hb3).warns);
   const none = computeHealth({ ...hb3, reservations: { reserved: [], overdue: [], ready: [], unsupported: [] } }).dims.find(d => d.name === 'reservations');
   check('reservations: 예약이 없으면 "예약 없음"', !!none && none.status === 'INFO' && /예약 없음/.test(none.value));
+  // [PRO-37] ② 도메인별 수 — WO·WF 예약이 섞이면 나눠 보인다. PLAN 만이면 종전 꼴.
+  const mixed = computeHealth({ ...hb3, reservations: { ...resInfo, byDomain: { PLAN: 1, WO: 1 } } }).dims.find(d => d.name === 'reservations');
+  check('reservations: 도메인별 수', /예약 2 \(PLAN 1 · WO 1\)/.test(mixed.value));
+  check('reservations: PLAN 만이면 괄호 없음', !/\(PLAN/.test(computeHealth({ ...hb3, reservations: { ...resInfo, byDomain: { PLAN: 2 } } }).dims.find(d => d.name === 'reservations').value));
   check('reservations: 미수집이면 차원 없음(구버전 소비자 호환)', computeHealth(hb3).dims.every(d => d.name !== 'reservations'));
 }
 // --- [PRO-31] ⑥ decision sweep 차원 — 선언 뒤 소급 검토가 없는 결정 수. 영원히 INFO(판정이 아니라 계기판) ---

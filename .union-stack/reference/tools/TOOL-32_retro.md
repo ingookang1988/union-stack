@@ -11,6 +11,8 @@ version: 1.0
 # [TOOL-32] retro
 
 ## 용도
+회고가 필요한지를 파일과 git 날짜만으로 잰다 — 지표 7 · 회차 기록 초안([PRO-25]).
+
 회고가 필요한지를 **파일과 git 날짜만으로** 잰다([PRO-25] ① v0.2): 발행 증분(직전 회고 기록 스냅샷 대비) · 보관 부채 · 정체 WO(비종결 + 마지막 커밋 ≥30일) ·
 GC 가능 PLAN · 평면 지연(가장 낡은 평면 기준, 생성 뷰는 별도) · 증류 정체(마지막 LSN 갱신 이후 종결 수) · 원장 크기. 하나라도 임계를 넘으면 CLARIFY(회고 제안).
 `health` 의 `retro due` 절이 같은 계산을 싣는다. `--record` 는 회차 기록 초안(frontmatter 스냅샷 + 체크리스트 9 + Δ)을 낸다 — 수행·보류는 사람이 채운다.
@@ -31,4 +33,5 @@ node scripts/retro.js                    # 지표 7 + Δ: 0(사유 없음) / 3(�
 node scripts/retro.js --proposal         # HANDOFF §4 에 붙일 한 줄
 node scripts/retro.js --record           # 회차 기록 초안(stdout) · --write 로 plan/analytics/ANL-00<x>_retro_<날짜>.md 생성(어답터는 --adopter → parent: up:PRO-25)
 node scripts/retro.js --root <dir> --json
+# 회차 글자는 ANL-00 전체에서 다음 글자 — 실행 묶음 회차 기록([TOOL-40])과 같은 열을 쓴다. 예약된 WO 는 정체로 세지 않는다([PRO-37]).
 ```

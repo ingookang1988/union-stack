@@ -27,6 +27,13 @@ that backs it — the full rationale (deliberation + evidence) travels with the 
 - `ANL-*` (ZFS, lineage shared with the target PLAN-*). e.g. `ANL-01a_example_provider_usage.md`
 - `ANL-00<x>_retro_<yyyymmdd>.md` — **retro round record** (PRO-25 ④): meta lineage `00` (like ARCH-00 · PHASE-00 · CON-00),
   `parent: PRO-25` (adopters: `up:PRO-25`), append-only — a new round is a new file, never a rewrite.
+- `ANL-00<x>_run_<yyyymmdd>.md` — **run-bundle round record** (PRO-35 ⑥): same meta lineage and **the same letter
+  sequence** as retro records (the next free letter across both), `parent: PRO-35`, append-only. Drafted by
+  `node scripts/run-bundle.js --record WF-00a --write` after the post-run review: a frontmatter snapshot (included ·
+  closed · parked · failed, time, tokens, **cost per approved WO** = everything spent including failed and parked
+  attempts ÷ WOs judged Closed, model and effort), expected vs actual time, the judgement table, what could not be
+  verified, and candidate lists. `health` → `run bundles` compares a round with the previous one **only when model and
+  effort match**; an unknown or different configuration is stated, not compared.
 
 - A **filled retroactive-review table** (PRO-31) is also an `ANL-*`: the `decision-sweep` output with the human's dispositions,
   named with the lineage of the main affected plan. It records what a decision kept, edited, superseded or archived, and why.
@@ -42,9 +49,9 @@ fills the 수행/보류 columns of the checklist:
 | 1 | archive: Closed WO still in `sprint/` → `sprint/archived/`, `work-close --table --write` | agent (config on/off) |
 | 2 | **PO judgement batch**: every Verifying WO → Closed / Active with a one-line reason | human |
 | 3 | upper-axis traces: a Closed WO whose `closed_by` axis has no real row → fix the row (field alias map applies) | agent proposes, human confirms |
-| 4 | PLAN GC: PLANs whose children are all terminal → Crystallized, **one batch 2a approval** (one ledger line or a GRANTS row) | human |
+| 4 | PLAN GC: PLANs whose children are all terminal → Crystallized, **one batch 2a approval** (one ledger line or a GRANTS row). Take plans that have a completion record (`EVD-*`, PRO-38) first; `node scripts/plan-close.js` lists the candidates without one | human |
 | 5 | lesson candidates: the same failure shape 2–3 times (evidence `none` reasons, rework WOs) → LSN candidate list | agent lists, human promotes |
 | 6 | strategy candidates: superseded PLANs, dependency changes → HISTORY candidates; a decision already listed but never reviewed → run the retroactive review (`decision-sweep`, PRO-31) | agent lists, human decides |
-| 7 | reservation review (PRO-32): `Reserved` plans past `review_by`, with no `start_when`, or whose condition is gone → keep (new review date) / start / supersede | agent lists (`health` → `reservations`), human decides |
+| 7 | reservation review (PRO-32 · PRO-37): `Reserved` plans, work orders and bundles past `review_by`, with no `start_when`, or whose condition is gone → keep (new review date) / start / supersede | agent lists (`health` → `reservations`), human decides |
 | 8 | hygiene: ledger rotation when > 30 KB (PRO-18) · PROs left Proposed too long | agent (config on/off) / human |
 | 9 | record: this file (append-only) | agent drafts, human completes |

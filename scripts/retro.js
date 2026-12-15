@@ -37,7 +37,13 @@ const CONTRACT = {
 
 const DEFAULTS = { issuance: 30, archiveDebt: 10, staleDays: 30, staleCount: 5, gcPlans: 1, planeLagDays: 30, distill: 30, ledgerKb: 30 };
 // 종결 집합의 정본은 adapter.js 한 벌([PRO-31] ③) — 무력화(Superseded)된 자식도 PLAN GC 조건에서 종결로 센다.
-const { TERMINAL_STATUS: TERMINAL } = require('./adapter');
+const { TERMINAL_STATUS: TERMINAL, isWaiting } = require('./adapter');
+
+/**
+ * 정체 후보 WO(순수) — 비종결이면서 **대기가 아닌** WO([PRO-37] ②). 예약(Reserved)은 의도된 대기라 정체로 세지 않는다:
+ * 세면 진짜 방치가 그 잡음에 묻힌다. 예약의 방치는 재검토일(체크리스트 7행)이 따로 본다.
+ */
+function staleCandidates(wos) { return (wos || []).filter(w => !TERMINAL.has(w.status) && !isWaiting(w.status)); }
 
 /**
  * GC 가능 PLAN(순수) — 자식(WO·PLAN·WF)이 전부 종결인데 자신은 종결이 아닌 PLAN 의 id 목록.
@@ -160,7 +166,7 @@ function gather(root = path.resolve(__dirname, '..')) {
   const dateOf = rel => sprintDates.get(rel) || mtimeDate(root, rel);
   const dateSource = sprintDates.size ? 'git' : 'mtime';
   const today = localDate();
-  const active = wos.filter(w => !TERMINAL.has(w.status));
+  const active = staleCandidates(wos);
   const stale = active.map(w => ({ id: w.id, days: daysBetween(dateOf(w.file) || today, today) })).filter(s => s.days != null);
   const archiveDebt = wos.filter(w => TERMINAL.has(w.status) && !/\/archived\//.test(w.file)).length;
   const woDates = wos.map(w => dateOf(w.file)).filter(Boolean).sort();
@@ -202,10 +208,10 @@ function renderRecord(r, { letter, date, parentRef = 'PRO-25' }) {
     '| 1 | 보관: sprint/ 의 Closed WO → archived/, `work-close --table --write` | | |',
     '| 2 | **PO 판정 묶음**: Verifying WO 를 사람이 Closed / Active 로(근거 1줄) | | |',
     '| 3 | 상위 축 흔적: closed_by 가 가리킨 축에 실제 행(별칭 맵 적용) | | |',
-    '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행) | | |',
+    '| 4 | PLAN GC: 자식 전부 terminal 인 PLAN → Crystallized — **일괄 2a 승인**(원장 1행). 완료 기록(EVD)이 있는 PLAN 을 먼저 다루고, 없는 후보는 `plan-close` 가 목록으로 낸다([PRO-38]) | | |',
     '| 5 | 교훈 후보: 같은 꼴 실패 2~3회 → LSN 후보 목록(승격은 사람) | | |',
     '| 6 | 전략 후보: PLAN superseded·의존성 변경 → HISTORY 후보 · 등재됐으나 소급 검토가 없는 결정 → `decision-sweep`([PRO-31]) | | |',
-    '| 7 | 예약 재검토([PRO-32]): 재검토일 지난 예약 · 조건 없는 예약 · 조건이 사라진 예약 → 유지(재검토일 갱신) / 착수 / 무력화 — 판정은 사람 | | |',
+    '| 7 | 예약 재검토([PRO-32] · [PRO-37] — PLAN · WO · 묶음): 재검토일 지난 예약 · 조건 없는 예약 · 조건이 사라진 예약 → 유지(재검토일 갱신) / 착수 / 무력화 — 판정은 사람 | | |',
     '| 8 | 위생: 원장 회전([PRO-18]) · Proposed 로 오래된 PRO 목록 | | |',
     '| 9 | 기록: 이 파일(append-only) | | |', '',
     '## 3. 후보 목록', '', '- LSN 후보: (없음)', '- HISTORY 후보: (없음)', '- 오래된 PRO: (없음)', '',
@@ -222,7 +228,8 @@ function run(argv = process.argv.slice(2)) {
   if (argv.includes('--record')) {
     const dir = path.join(root, '.union-stack/plan/analytics');
     let existing = [];
-    try { existing = fs.readdirSync(dir).filter(f => RETRO_RE.test(f)).map(f => f.match(RETRO_RE)[1]); } catch { /* 없음 */ }
+    // 글자 열은 ANL-00 전체가 함께 쓴다 — 실행 묶음 회차 기록(ANL-00<x>_run_…)도 같은 열이다([PRO-35] §8-4). 회고 파일만 보면 ID 가 겹친다.
+    try { existing = fs.readdirSync(dir).map(f => (f.match(/^ANL-00([a-km-np-z]+)_/) || [])[1]).filter(Boolean); } catch { /* 없음 */ }
     const letter = nextLetter(existing);
     if (!letter) { console.error('retro: 회차 글자가 바닥났다(ANL-00z) — 계보 재설계가 필요하다.'); return OUTCOME.CLARIFY; }
     const date = localDate();
@@ -248,6 +255,6 @@ function run(argv = process.argv.slice(2)) {
   return OUTCOME.PASS;
 }
 
-module.exports = { computeIndicators, thresholds, parseSnapshot, nextLetter, renderRecord, latestRecord, gather, gcPlanIds, run, CONTRACT, DEFAULTS, TERMINAL, RETRO_RE };
+module.exports = { computeIndicators, staleCandidates, thresholds, parseSnapshot, nextLetter, renderRecord, latestRecord, gather, gcPlanIds, run, CONTRACT, DEFAULTS, TERMINAL, RETRO_RE };
 
 if (require.main === module) process.exit(withContract(CONTRACT, argv => run(argv))());

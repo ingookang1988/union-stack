@@ -163,7 +163,8 @@ This file is adopter-owned — upstream never touches it.
   document (resolved through the same map, plus any names you pass) and lists the omitted sections with their token size, so a
   session no longer opens a 40–80 KB plan whole. The default output is unchanged.
 - `budgets: { project, profile, handoff, total }` — recalibrated bootstrap token budgets (positive integers; defaults 2000 · 800 ·
-  1500 · 4000). `context-budget`, `handoff-linter`, `health` and the dashboard read them, so a repo whose HANDOFF legitimately
+  1500 · 4000). Four more keys since PRO-36: `handoffWarn` (2500) · `totalWarn` (5300) · `wo` (1500) · `woWarn` (2000) — a `…Warn`
+  key is the line past which a finding is reported; when you set only a target, its warn line equals that target. `context-budget`, `handoff-linter`, `health` and the dashboard read them, so a repo whose HANDOFF legitimately
   needs 2,200 tokens declares it here instead of forking `context-budget.js` (a fork is overwritten or preserved stale on every
   update — an adopter did exactly that and lost the upstream CJK token coefficient). Unknown keys and non-positive values warn.
 - `upstreamIgnored: [...]` — globs of upstream files this repo **refuses** (e.g. `.github/workflows/harness.yml` in a repo that
@@ -262,6 +263,31 @@ change between releases.
   and `scripts/zfs_index.test.js` guard the public template. If an earlier adopt left them in a private repository you
   may delete them: `health` then reports the leakage gate as not applicable, and `template-update` will not add them
   back. Keep them only if your repository is itself a public template.
+
+### ⚠ PRO-35 – PRO-38 — run bundles, budgets by kind, reserved work orders, plan completion records
+Scripts arrive through `template-update`. Four things need a look in an adopted project:
+
+1. **Reserved work orders ([up:PRO-37]).** If your `adapter.json` `statusMap` maps a local "on hold" word to `Reserved`,
+   work orders with that status now leave the active table for the worktable's reservation section, stop counting as
+   stale in `retro`, and are counted in `health` → `reservations`. Each needs `start_when:` — run
+   `node scripts/work-close.js --table` and answer the questions it lists. Regenerate the view with `--table --write`.
+2. **Budgets ([up:PRO-36]).** `budgets` accepts four more keys: `handoffWarn`, `totalWarn`, `wo`, `woWarn`. If you
+   override only a target (say `"handoff": 2200`), its warn line equals that target — the behaviour you had before.
+   Add the warn key to get the two-line reading. Your own tool cards whose first line under `## 용도` is longer than
+   160 characters are listed by `node scripts/tools-index.js` (nothing is cut): add a shorter first line and re-run
+   `--write`. `handoff-linter` now reports `stale-item` for items carried three sessions; expect a few on the first run.
+3. **The context-budget paragraph in `AGENTS.md`.** `AGENTS.md` is a *review*-category file. The paragraph starting
+   "Context budget (smallest high-signal set)" changed from one soft ceiling to target and warn lines; copy the new
+   wording from upstream if you want the two to agree, then `node scripts/template-update.js --ack-review`.
+4. **New generated files ([up:PRO-35] · [up:PRO-38]).** `verification/raw/run-journal.md` appears the first time a closing
+   check passes — commit it like `receipts.md`, never edit it by hand (`work-close --no-journal` turns it off). Bundle
+   documents are `sprint/WF-00<letter>_*.md`; round records `plan/analytics/ANL-00<x>_run_*.md` share the letter
+   sequence with retro records, so the next retro record takes the next free letter across both. Completion records
+   are `verification/derived/EVD-<plan ID>_*.md`.
+
+Nothing here is mandatory to start using: `node scripts/run-bundle.js` and `node scripts/plan-close.js` are read-only.
+Before a first bundle, run `node scripts/direction-check.js`; if identity or roadmap is unfilled, follow the direction
+interview in `project/_GUIDE.md` or let the bundle record `direction: "unconfirmed — …"`.
 
 ### ⚠ PRO-34 — add the locked-secrets rule to your AGENTS.md
 A local vault such as Union Agent encrypts a secret file and removes it from its place, leaving a `<name>.locked` note. An agent that does not know this

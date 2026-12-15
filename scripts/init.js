@@ -218,7 +218,7 @@ function main(argv = process.argv.slice(2), root = path.resolve(__dirname, '..')
       o.op === 'pkg' ? `package.json name=${o.name} version=${o.version}` : `${o.op} ${o.path}`;
     console.log(`  ${doApply ? '✓' : '·'} ${label}`);
   }
-  if (!doApply) { console.log('\n(dry-run) 적용하려면 --apply 추가. IDENTITY의 TODO를 채우고 첫 PLAN을 작성한 뒤 `npm run lint`.'); return 0; }
+  if (!doApply) { console.log('\n(dry-run) 적용하려면 --apply 추가. IDENTITY의 TODO를 채우고(방향 인터뷰 — project/_GUIDE) 첫 PLAN을 작성한 뒤 `npm run lint`.'); return 0; }
   try { apply(ops, root, { sourceRoot: get('--source') }); }
   catch (e) { console.error(`init HOLD — 초기화 중단: ${e.message}`); return 4; }
   // 드롭으로 카드가 줄면 AGENTS.md 의 tools-index 생성 블록이 낡는다 — 생성 블록이므로 여기서 다시 만든다(앵커 시딩 전에: 앵커가 새 본문을 기록하도록).
@@ -244,6 +244,7 @@ function main(argv = process.argv.slice(2), root = path.resolve(__dirname, '..')
     console.error(`  ! 정합 앵커 시딩 실패(치명적 아님): ${e.message}`);
   }
   console.log('\n적용 완료. 다음: IDENTITY TODO 채우기 → 첫 PLAN 작성 → `npm run lint`.');
+  console.log('  방향이 비어 있는지는 `node scripts/direction-check.js` 가 사실로 보여 준다. 채우는 절차는 project/_GUIDE 의 "Direction interview"([PRO-35] ⓪) — 에이전트가 초안을 내고 사람이 확인한다.');
   return 0;
 }
 

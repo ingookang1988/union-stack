@@ -45,7 +45,8 @@ const KNOWN_KEYS = new Set(['private', 'zfsIgnored', 'statusMap', 'evidenceField
 // 발행 계약의 필수 3절([PRO-19] — sprint/_GUIDE §Anatomy). [PRO-28] ①: 키는 이 상류 *의미*, 값은 어답터 표기 별칭(1:N).
 const SECTION_KEYS = new Set(['목표', '수용 기준', '증거']);
 // 부트스트랩 예산 재캘리브레이션 키(어답터 실측: 포크로 handoff 2200 을 박아 두면 매 갱신이 소실 위험) — context-budget BUDGETS + total.
-const BUDGET_KEYS = new Set(['project', 'profile', 'handoff', 'total']);
+// [PRO-36] ③: 범위 비례 문서의 경고선(handoffWarn · totalWarn)과 WO 구간(wo · woWarn)도 같은 자리에서 덮는다.
+const BUDGET_KEYS = new Set(['project', 'profile', 'handoff', 'total', 'handoffWarn', 'totalWarn', 'wo', 'woWarn']);
 const RETRO_KEYS = new Set(['issuance', 'archiveDebt', 'staleDays', 'staleCount', 'gcPlans', 'planeLagDays', 'distill', 'ledgerKb', 'off']);
 // 검사 선언의 닫힌 어휘([PRO-22] v1.0) — 6분류·3비용·0건 조건 2종.
 const CHECK_KINDS = new Set(['정적', '동작', '재현', '측정', '수용', '메타']);
