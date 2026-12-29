@@ -6,6 +6,17 @@ const SEEDS = new Set([
   '.union-stack/verification/raw/evidence.md', '.union-stack/verification/raw/receipts.md',
   '.union-stack/project/HISTORY.md', '.union-stack/project/GRANTS.md', '.union-stack/archive_ledger.md',
 ]);
+// 공동 연구 기록은 상류에서만 보존한다. research/의 다른 파일은 계속 개별 검토한다.
+const UPSTREAM_RESEARCH = new Set([
+  'research/notes/union-stack_parallel_step01.md',
+  'research/notes/union-stack_parallel_step02.md',
+  'research/notes/union-stack_parallel_step03.md',
+  'research/notes/union-stack_parallel_step04.md',
+  'research/notes/union-stack_parallel_step05.md',
+  'research/notes/union-stack_parallel_step06.md',
+  'research/responses/union-stack_mcp_preflight_reply.md',
+  'research/responses/union-stack_parallel_research_reply.md',
+]);
 const SYNC = new Set(['CHANGELOG.md', 'MIGRATION.md', 'DESIGN_RATIONALE.md',
   'ci/Dockerfile', 'docker-compose.harness.yml', '.github/workflows/harness.yml']);
 const REVIEW = new Set(['README.md', 'README.ko.md', 'package.json', '.gitignore', '.gitattributes',
@@ -40,6 +51,7 @@ function classifyAsset(rel, context = {}) {
   }
   if (p.startsWith('.union-stack/')) return rule('upstream', 'upstream', 'exclude', 'exclude', 'ignore', 'upstream-plane');
   if (p.startsWith('eval/')) return rule('upstream', 'upstream', 'exclude', 'exclude', 'ignore', 'upstream-eval');
+  if (UPSTREAM_RESEARCH.has(p)) return rule('upstream', 'upstream', 'exclude', 'exclude', 'ignore', 'upstream-research');
   if (SYNC.has(p)) return rule('template', 'upstream', 'copy', 'copy', 'sync', 'release-asset');
   if (REVIEW.has(p) || /^\.claude\/(commands\/[^/]+\.md|skills\/[^/]+\/SKILL\.md)$/.test(p))
     return rule('template', 'adopter', 'review', 'review', 'review', 'review-asset');

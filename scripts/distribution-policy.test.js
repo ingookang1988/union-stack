@@ -5,6 +5,26 @@ const manifest = { shipped: ['scripts/a.js', 'scripts/a.test.js'], upstreamOnly:
 const c = (p, more = {}) => classifyAsset(p, { manifest, ...more });
 check('shipped uses manifest', c('scripts/a.js').update === 'sync');
 check('upstream script excluded', c('scripts/eval.js').init === 'exclude');
+// 연구 폴더에는 도입 프로젝트의 문서도 있을 수 있다. 지정한 이전 공동 연구만 제외한다.
+{
+  const notes = ['01', '02', '03', '04', '05', '06'].map(n => 'research/notes/union-stack_parallel_step' + n + '.md');
+  const records = [...notes, 'research/responses/union-stack_mcp_preflight_reply.md',
+    'research/responses/union-stack_parallel_research_reply.md'];
+  const local = ['research/notes/union-stack_parallel_step07.md', 'research/responses/other.md',
+    'research/notes/local.md', 'other/' + notes[0], notes[0] + '.bak'];
+  for (const file of records) {
+    const policy = c(file);
+    check(file + ' upstream only', policy.role === 'upstream' && policy.owner === 'upstream' &&
+      policy.init === 'exclude' && policy.adopt === 'exclude' && policy.update === 'ignore');
+  }
+  const ops = require('./init').planOps({ files: [...records, ...local], manifest });
+  check('initialization excludes exactly the eight upstream records',
+    JSON.stringify(ops.filter(o => o.op === 'delete' && o.upstreamOnly).map(o => o.path).sort()) ===
+      JSON.stringify([...records].sort()));
+  check('unlisted research files still stop initialization', local.every(file =>
+    c(file).role === 'unknown' && ops.some(o => o.path === file && o.op === 'hold') &&
+    !ops.some(o => o.path === file && o.op === 'delete')));
+}
 check('unknown script not shipped', c('scripts/local.js').role === 'unknown');
 check('absent manifest not implicit shipment', classifyAsset('scripts/a.js').update === 'ignore');
 check('actual upstream records excluded in every route', ['.union-stack/proposals/PRO-30_boundary.md', '.union-stack/sprint/WO-30a-1_contract.md', 'eval/PROTOCOL.md'].every(p => c(p).init === 'exclude' && c(p).adopt === 'exclude' && c(p).update === 'ignore'));
