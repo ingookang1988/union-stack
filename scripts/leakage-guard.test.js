@@ -28,6 +28,28 @@ const fs = require('fs');
 const path = require('path');
 const TEMPLATE = fs.existsSync(path.resolve(__dirname, '..',
   '.union-stack/reference/lessons/LSN-01a_example_pitfall.md'));
+// 원문은 상류에만 있다. 배포 사본에도 적용되는 변조·경로 이탈 검사는 원문 없이도 실행한다.
+const reviewed = [
+  'meetings/MTG-39_fdt_development_harness_interview.md',
+  'analytics/ANL-39c_execution_identity.md',
+  'analytics/ANL-39d_partial_correction_and_withdrawal.md',
+  'analytics/ANL-39f_intervention_and_experience_transfer.md',
+];
+for (const file of reviewed) {
+  const rel = '.union-stack/plan/' + file;
+  const wrong = '.union-stack/spike/' + path.posix.basename(rel);
+  check(rel + ' 마커로 변경 승인 불가', isSanitized(rel, '예시'), false);
+  check(rel + ' 같은 이름을 다른 위치로 이동', isSanitized(wrong, 'dummy'), false);
+  const absolute = path.resolve(__dirname, '..', rel);
+  if (!fs.existsSync(absolute)) continue;
+  const original = fs.readFileSync(absolute, 'utf8').replace(/\r\n/g, '\n');
+  check(rel + ' 승인 원문', isSanitized(rel, original), true);
+  check(rel + ' Windows 체크아웃', isSanitized(rel, original.replace(/\n/g, '\r\n')), true);
+  check(rel + ' 다른 경로', isSanitized(wrong, original), false);
+  check(rel + ' 한 글자 추가', isSanitized(rel, original + 'x'), false);
+  check(rel + ' 변경 후 마커 추가', isSanitized(rel, original + '\nexample'), false);
+}
+check('같은 연구 번호의 미등록 분석', isSanitized('.union-stack/plan/analytics/ANL-39z_other.md', '원문'), false);
 // 실패 시 **위반 파일을 함께 낸다**. exit code 만 단언하면 이미 빨간 게이트 뒤에 새 위반이
 // 숨는다(실측: 미커밋 spike 1건으로 계속 red 인 상태에서 신규 [LSN-17] 위반이 CI 까지 갔다).
 if (TEMPLATE) {

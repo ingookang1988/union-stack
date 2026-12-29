@@ -3,15 +3,13 @@
 // 누설 방지 트립와이어. 공개 템플릿(또는 공개 포크)에서 "더미여야 할 콘텐츠"가
 // 표시(sanitize) 없이 커밋되는 것을 막는다.
 //
-// 한계(정직히): 임의의 실제 내용을 '이해'해서 잡지 못한다. 마커만 붙이면 통과하므로
-//   우회 가능하다. 이 게이트는 "더미 표시를 깜빡함"을 잡는 트립와이어다.
-//
-// 동작: 콘텐츠 디렉터리의 모든 .md는 (a) 방법론 allowlist에 속하거나
-//   (b) 더미 마커를 가져야 한다. 둘 다 아니면 Fail-close(exit 1).
+// 검토한 연구 원문은 경로와 내용 지문이 모두 일치해야 한다.
+// 그 외 문서는 기존 방법론 목록·더미 표시로 검사한다. 실제 기밀을 판별하지는 못한다.
 //
 // 실행: node scripts/leakage-guard.js [--contract]   (CI 게이팅은 .github/workflows/template-guard.yml 참조)
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const { walkFiles } = require('./fs_walk');
 const { withContract } = require('./gate-contract');
 
@@ -19,10 +17,10 @@ const { withContract } = require('./gate-contract');
 const CONTRACT = {
   gate: 'Leakage Gate (leakage-guard)',
   input: '콘텐츠 디렉터리·매니페스트의 .md 전문',
-  predicate: '공개 콘텐츠는 방법론 allowlist 또는 더미 마커 보유; Profile *.local.md/json은 Git 추적 금지',
-  scope: '마커의 존재만 본다 — 실제 기밀·개인정보를 이해해서 탐지하지 않는다(마커만 붙이면 우회 가능한 트립와이어)',
+  predicate: '등록된 연구 원문은 경로와 SHA-256 일치 필수. 그 외에는 방법론 목록 또는 더미 표시 필요. Profile *.local.md/json은 Git 추적 금지',
+  scope: '등록된 원문의 변경과 일반 문서의 표시 누락을 탐지한다. 기밀·개인정보 자체를 식별하지 않는다.',
   outcomes: ['PASS', 'REJECT'],
-  failure_mode: '미표시 파일 목록 출력 후 REJECT(차단)',
+  failure_mode: '공개 조건을 충족하지 않은 파일 목록 출력 후 REJECT(차단)',
 };
 
 // 실제 프로젝트 내용이 들어설 수 있는 칸/화살표 평면(.union-stack/ 격리, 재귀 스캔).
@@ -130,14 +128,33 @@ const METHODOLOGY = new Set([
   'CON-00_test_infra_catalog.md',
 ]);
 
-// 더미 표시 마커. 슬러그 또는 본문 어디든 있으면 sanitize된 것으로 간주.
+// [PLAN-39] 2026-12-29 공개 검토 범위. 이 네 파일명은 일반 마커보다 먼저 검사한다.
+// Git의 Windows 체크아웃에 따른 CRLF만 LF로 맞춘다. 다른 변경은 재검토한다.
+const REVIEWED = new Map([
+  ['.union-stack/plan/meetings/MTG-39_fdt_development_harness_interview.md',
+    '9b4a45dc0610c78c9fa843d5074aa43508e8c6ade646184093dfb3b7e4c201b4'],
+  ['.union-stack/plan/analytics/ANL-39c_execution_identity.md',
+    'd7a243dd375c7f42d5052ce600f8571784c2e105a929e492faa817663e369e86'],
+  ['.union-stack/plan/analytics/ANL-39d_partial_correction_and_withdrawal.md',
+    'f07639d6942a13520a342a0d7e0d1168b6d19e50aad22b9a23a63e6252757439'],
+  ['.union-stack/plan/analytics/ANL-39f_intervention_and_experience_transfer.md',
+    '808f04295bdc3b2f7dabf590befb2454b3df956e7e6a8d60d7dd365a37556e4b'],
+]);
+const REVIEWED_NAMES = new Set([...REVIEWED.keys()].map(rel => path.posix.basename(rel)));
+
+// 일반 문서의 더미 표시 마커.
 const MARKER = /example|dummy|예시|더미/i;
 
 /**
- * 파일이 "공개해도 안전(더미 표시됨 또는 방법론)"한지 판정.
+ * 파일이 등록 원문·방법론·더미 표시 중 해당 검사 조건을 충족하는지 판정.
  * 순수 함수 — FS 접근 없음(테스트 용이). relPath는 '/' 구분자 기준.
  */
 function isSanitized(relPath, content) {
+  if (REVIEWED_NAMES.has(path.posix.basename(relPath))) {
+    const expected = REVIEWED.get(relPath);
+    return expected !== undefined &&
+      createHash('sha256').update(content.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === expected;
+  }
   if (/_GUIDE\.md$/.test(relPath)) return true;          // 방법론 가이드
   if (METHODOLOGY.has(path.posix.basename(relPath))) return true; // 명시 방법론
   return MARKER.test(relPath + '\n' + content);          // 더미 마커
@@ -160,13 +177,13 @@ function run(root = path.resolve(__dirname, '..')) {
     if (!isSanitized(rel, content)) violations.push(rel);
   }
   if (violations.length) {
-    console.error('\n[누설 가드] 더미 표시가 없는 콘텐츠 파일:');
+    console.error('\n[누설 가드] 공개 조건을 충족하지 않은 파일:');
     violations.forEach(v => console.error(`  ✗ ${v}`));
-    console.error('\n각 파일을 더미로 정화하세요(슬러그/본문에 example·dummy·예시·더미 마커).');
-    console.error('실제 방법론 파일이라면 scripts/leakage-guard.js 의 METHODOLOGY에 등재하세요.\n');
+    console.error('\n검토된 연구 원문은 경로와 내용을 재확인하세요. 변경 시 별도 공개 검토가 필요합니다.');
+    console.error('일반 문서는 더미 표시 또는 방법론 등록 여부를 확인하세요. 비공개 Profile은 추적하지 마세요.\n');
     return 1;
   }
-  console.log('누설 가드 통과: 모든 콘텐츠 파일이 더미 표시됨.');
+  console.log('누설 가드 통과: 등록 원문·방법론·더미 표시 및 Profile 추적 검사 완료.');
   return 0;
 }
 
